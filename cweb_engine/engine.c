@@ -5,10 +5,17 @@ static EngineConfig config = {
     .batch_threshold = DEFAULT_BATCH_THRESHOLD
 };
 
+static LogBatch worker_batch;
+
 // server health check
 HandlerState get_health_handler(CwebContext* ctx) {
     send_json(ctx, 200, "{\"status\":\"ok\"}");
     return DB_DONE;
+}
+
+// test
+static void on_parsed_record(const LogRecord* rec, void* user_data) {
+    batch_push((LogBatch*)user_data, rec);
 }
 
 // log ingestion handler
@@ -30,8 +37,10 @@ HandlerState ws_ingest_handler(CwebContext* ctx) {
             return DB_DONE;
         }
     
-        // print the frame for verification
-        printf("[Worker %d] Frame (%zu bytes):\n%.*s\n", getpid(), ctx->ws_payload_len, (int)ctx->ws_payload_len, ctx->ws_payload);
+        // parse the frame into LogRecord then show on screen
+        uint32_t parsed_log_count = parse_ndjson_frame(ctx->ws_payload, ctx->ws_payload_len, on_parsed_record, &worker_batch);
+        batch_check_age(&worker_batch, time(NULL)); // 5 sec flush heartbeat preventing slow ingestion
+        printf("%u logs parsed\n", parsed_log_count);
         fflush(stdout);
     
         send_ws_text(ctx, "ACK"); // sending acknowledgement of the received frame (prevent a 0 byte send from CWEB)
@@ -111,10 +120,15 @@ int main(int argc, char** argv) {
                 return EXIT_FAILURE;
         }
     }
+
+    // initialize the worker_batch
+    batch_init(&worker_batch, config.batch_threshold);
     
     // insert all endpoints with their handlers
     insert_route(GET, "/health", get_health_handler);
     insert_route(GET, "/ws/ingest", ws_ingest_handler);
 
+
+    tzset(); // ensures workers keep the local timezone when formatting timestamps inside the chrool jail
     return cweb_run_server(config.port, NULL, 0);
 }
