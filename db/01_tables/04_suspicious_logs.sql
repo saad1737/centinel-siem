@@ -8,8 +8,8 @@ create table if not exists centinel.suspicious_logs (
     raw_log text not null check (octet_length(raw_log) <= 2048),
     source_file text not null check (btrim(source_file) <> ''),
     matched_rule_ids bigint[] not null,
-    primary key (event_time, log_id)
-) partition by range (event_time);
+    primary key (ingestion_time, log_id)
+) partition by range (ingestion_time);
 
 create table if not exists centinel.suspicious_logs_default
     partition of centinel.suspicious_logs default;
@@ -37,8 +37,8 @@ create index if not exists idx_suspicious_logs_actor_user_event_time
     on centinel.suspicious_logs (actor_user, event_time desc)
     where actor_user is not null;
 
-create index if not exists idx_suspicious_logs_ingestion_time
-    on centinel.suspicious_logs (ingestion_time);
+create index if not exists idx_suspicious_logs_event_time
+    on centinel.suspicious_logs (event_time desc);
 
 create index if not exists idx_suspicious_logs_matched_rule_ids_gin
     on centinel.suspicious_logs

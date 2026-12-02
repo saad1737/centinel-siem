@@ -14,7 +14,7 @@ This document locks in the complete ERD, threat detection mechanics, per-file mo
 | **Correlation Window** | Leaky bucket (`current_fill` continuous decay) | **Bounded Sliding Window (`hit_times timestamptz[]`)** | Eliminates burst-pause-burst evasion beneath leaky decay rates. Implements exact *"N hits within W seconds"* while capping stored timestamps at `threshold_count`. |
 | **Non-IP Attack Vectors** | Dropped (`source_ip inet NOT NULL`) | **Dual Culprit (`source_ip inet NULL`, `actor_user text NULL`, `entity_type`/`entity_value`)** | Captures host/post-exploitation attacks (`sudo` abuse, `useradd`, `cron`, failed `su`) alongside network attacks. UI & SOAR can either **block an IP** (`iptables`/`nftables`) OR **lock a compromised local user** (`usermod -L` / session kill). |
 | **Allowlist & Blocklist** | Missing from ERD | **Restored `ip_registry` (`allow` / `block` CIDR) + Protected Users Guard** | Prevents Centinel from locking out admin/office IPs (`allow` never auto-bans) or `root`/system accounts, while instantly banning known-bad threat intel (`block`). |
-| **AI Forensic Storage** | Missing / misnamed `"cache"` | **`alert_ai_reports` (1 permanent report per `alert_id`) + `v_alerts_pending_ai`** | Cross-alert raw prompts rarely cache-hit (`~0%`) because IPs/commands differ; this table persists the LLM's forensic report *per alert* so the UI reads it in `<1 ms` without re-invoking the LLM. |
+| **AI Forensic Storage** | Missing / misnamed `"cache"` | **`alert_ai_reports` (`0..1` on-demand report per `alert_id`)** | Cross-alert raw prompts rarely cache-hit (`~0%`) because IPs/commands differ, and auto-running an LLM on every alert wastes tokens/GPU. AI runs only on analyst request and persists the report *per alert* (`alert_id` PK + FK) so future UI reads take `<1 ms`. |
 | **Alert & Evidence Model** | Static alerts; evidence rebuilt via regex re-scan | **`hit_count`, `last_seen` on `security_alerts`; `matched_rule_ids bigint[]` on `suspicious_logs`** | Instant dashboard sorting by severity/volume/recency, and evidence remains exact even if an admin edits or disables the rule later. |
 | **Audit & Ledger Safety** | Rules protected from `DELETE`; history unprotected | **Append-only immutability trigger (`T4`) on `user_history` & `soar_remediation_ledger`** | Prevents tampering with forensic audit trails or remediation decisions. |
 
@@ -31,7 +31,7 @@ All objects live in schema **`centinel`**, never `public`.
 | 1 | `mitre_attack` | `mitre_id` (PK, bigserial), `technique_id` (text, unique, not null — e.g. `T1110`), `technique_name` (text, not null), `tactic_name` (text, not null) | Unique index on `technique_id` |
 | 2 | `correlation_rules` | `rule_id` (PK, bigserial), `rule_name` (text, unique, not null), `service_name_match` (text, NULL = any), `match_type` (`'substring' \| 'regex'`), `match_pattern` (text, not null), `is_case_sensitive` (bool, default `false`), `subject_type` (`'ip' \| 'user' \| 'service' \| 'any'`, default `'ip'`), `severity` (smallint `1..4`), `windows_seconds` (int `> 0`), `threshold_count` (int `> 0`), `response_action` (`'alert_only' \| 'ban_ip' \| 'lock_user'`), `mitre_id` (FK $\rightarrow$ `mitre_attack`), `is_enabled` (bool, default `true`) | Partial index on `(is_enabled, service_name_match)` where `is_enabled = true` |
 | 3 | `ip_registry` | `cidr` (PK, cidr), `list_type` (`'allow' \| 'block'`), `reason` (text, not null), `expires_at` (timestamptz, NULL = permanent), `created_at` (timestamptz) | GiST/inet ops on `cidr` for longest-prefix `>>=` match; partial index on `expires_at` |
-| 4 | `suspicious_logs` | `log_id` (bigserial), `event_time` (timestamptz, not null), `ingestion_time` (timestamptz, not null), `source_ip` (inet, **nullable**), `actor_user` (text, **nullable**), `service_name` (text, not null), `raw_log` (text, not null, `<= 2048` bytes), `source_file` (text, not null), `matched_rule_ids` (bigint[], not null), **PK (`event_time`, `log_id`)** | `PARTITION BY RANGE (event_time)` with current month partition + `_default` child partition; B-tree `(source_ip, event_time DESC)`, `(actor_user, event_time DESC)`, `(ingestion_time)`, and `GIN (matched_rule_ids)` |
+| 4 | `suspicious_logs` | `log_id` (bigserial), `event_time` (timestamptz, not null), `ingestion_time` (timestamptz, not null), `source_ip` (inet, **nullable**), `actor_user` (text, **nullable**), `service_name` (text, not null), `raw_log` (text, not null, `<= 2048` bytes), `source_file` (text, not null), `matched_rule_ids` (bigint[], not null), **PK (`ingestion_time`, `log_id`)** | `PARTITION BY RANGE (ingestion_time)` with current month partition + `_default` child partition; B-tree `(source_ip, event_time DESC)`, `(actor_user, event_time DESC)`, `(event_time DESC)`, and `GIN (matched_rule_ids)` |
 | 5 | `detection_bucket` | `rule_id` (FK $\rightarrow$ `correlation_rules`), `entity_type` (`'ip' \| 'user' \| 'service'`), `entity_value` (text), `hit_times` (timestamptz[], default `'{}'`), `last_event_at` (timestamptz, not null), **PK (`rule_id`, `entity_type`, `entity_value`)** | Index on `last_event_at` for fast idle-bucket cleanup |
 | 6 | `security_alerts` | `alert_id` (PK, bigserial), `rule_id` (FK $\rightarrow$ `correlation_rules`, not null), `entity_type` (`'ip' \| 'user' \| 'service'`), `entity_value` (text, not null), `source_ip` (inet, nullable), `actor_user` (text, nullable), `hit_count` (bigint, default `1`), `created_at` (timestamptz), `last_seen` (timestamptz), `alert_status` (`'open' \| 'investigating' \| 'resolved' \| 'false_positive'`, default `'open'`) | Partial unique index `idx_unique_active_alert` on `(rule_id, entity_type, entity_value)` `WHERE alert_status IN ('open', 'investigating')`; index on `(alert_status, last_seen DESC)` |
 | 7 | `soar_remediation_ledger` | `ledger_id` (PK, bigserial), `target_type` (`'ip' \| 'user'`), `target_ip` (inet, nullable), `target_user` (text, nullable), `alert_id` (FK $\rightarrow$ `security_alerts`, nullable), `decision` (`'ban' \| 'unban' \| 'lock' \| 'unlock'`), `reason` (text), `created_at` (timestamptz) + `CHECK` enforcing IP rows carry only `target_ip` (`ban`/`unban`) and User rows carry only `target_user` (`lock`/`unlock`) | Indexes on `(target_type, target_ip, created_at DESC, ledger_id DESC)` and `(target_type, target_user, created_at DESC, ledger_id DESC)` |
@@ -60,7 +60,7 @@ For each `(rule_id, entity_type, entity_value)` hit in an ingested batch:
 
 ### C. Alert Deduplication & Growth (`security_alerts`)
 - Fired `(rule_id, entity_type, entity_value)` groups execute `INSERT INTO security_alerts (...) ON CONFLICT (rule_id, entity_type, entity_value) WHERE alert_status IN ('open', 'investigating') DO UPDATE SET hit_count = security_alerts.hit_count + EXCLUDED.hit_count, last_seen = GREATEST(security_alerts.last_seen, EXCLUDED.last_seen)`.
-- Returning `(xmax = 0) AS is_new_alert` cleanly separates **brand-new alerts** (triggers `T3` AI notification + Stage 7 SOAR automation) from **ongoing alert updates** (increments `hit_count` and `last_seen` silently without spamming SOAR or re-running the LLM).
+- Returning `(xmax = 0) AS is_new_alert` cleanly separates **brand-new alerts** (triggers `T3` live UI notification + Stage 7 SOAR automation) from **ongoing alert updates** (increments `hit_count` and `last_seen` silently without spamming SOAR or the UI).
 - When an analyst resolves or marks an alert `'false_positive'` via `P3`, the corresponding `detection_bucket` row is cleared so any renewed attack starts a fresh count.
 
 ### D. Unified Automated & Manual Remediation (`SOAR`)
@@ -115,24 +115,23 @@ For each `(rule_id, entity_type, entity_value)` hit in an ingested batch:
 | :- | :--- | :--- | :--- |
 | **T1** | `trg_rule_guard.sql` | `BEFORE INSERT OR UPDATE OR DELETE ON correlation_rules` | Blocks `DELETE` unconditionally ("disable with `is_enabled = false`"); validates pattern length (`<= 512`), normalizes blank `service_name_match` to `NULL`, rejects unsafe/invalid regex patterns (compiles test match + blocks obvious nested-quantifier ReDoS patterns). |
 | **T2** | `trg_notify_soar.sql` | `AFTER INSERT ON soar_remediation_ledger` | Emits lightweight `pg_notify('centinel_soar', json_payload)` containing `ledger_id`, `target_type`, target value, and `decision`. Delivered only after commit. |
-| **T3** | `trg_notify_new_alert.sql` | `AFTER INSERT ON security_alerts` | Emits `pg_notify('centinel_alert', alert_id::text)` so `llm_worker` wakes after commit and calls `F5` + `P6`. |
+| **T3** | `trg_notify_new_alert.sql` | `AFTER INSERT ON security_alerts` | Emits `pg_notify('centinel_alert', alert_id::text)` so the dashboard UI receives real-time new-alert notifications after commit. |
 | **T4** | `trg_audit_immutable.sql` | `BEFORE UPDATE OR DELETE ON user_history` and `soar_remediation_ledger` | Raises exception rejecting any mutation or deletion — guarantees strict append-only forensic/SOAR history. |
 | **T5** | `trg_admin_audit.sql` | `AFTER` on 5 tables: `correlation_rules`, `security_alerts` (`WHEN status changed`), `soar_remediation_ledger`, `users`, `ip_registry` | Reads `P4` transaction GUCs (`acting_user_id`, `acting_ip`). Refuses anonymous mutations on rules/alerts/users/`ip_registry`; skips system-generated automated inserts on `soar_remediation_ledger` when no acting user is present; appends clean audit description to `user_history`. |
 
 ### E. Views (`05_views/`)
-- `v_alerts_pending_ai.sql`: Lists `'open'` / `'investigating'` alerts having no matching row in `alert_ai_reports` yet (`llm_worker` recovery queue).
-- `v_dashboard_alerts.sql`: Clean read-only join of `security_alerts` + `correlation_rules` + `mitre_attack` + `LEFT JOIN alert_ai_reports` for instant UI rendering.
+- `v_dashboard_alerts.sql`: Clean read-only join of `security_alerts` + `correlation_rules` + `LEFT JOIN mitre_attack` + `LEFT JOIN alert_ai_reports` for instant UI rendering.
 
 ---
 
 ## 6. Flows Mapped End-to-End
 
 1. **Ingestion $\rightarrow$ Detection $\rightarrow$ SOAR (`P1`):**
-   `CWEB` $\rightarrow$ `P1` $\rightarrow$ (`F1` + `F3`) $\rightarrow$ `suspicious_logs` $\rightarrow$ `detection_bucket` (`hit_times[]` sliding window) $\rightarrow$ `security_alerts` (`T3` notify LLM) $\rightarrow$ (`F2` allow/block check + root guard) $\rightarrow$ `soar_remediation_ledger` (`T2` notify SOAR).
+   `CWEB` $\rightarrow$ `P1` $\rightarrow$ (`F1` + `F3`) $\rightarrow$ `suspicious_logs` $\rightarrow$ `detection_bucket` (`hit_times[]` sliding window) $\rightarrow$ `security_alerts` (`T3` live UI notify) $\rightarrow$ (`F2` allow/block check + root guard) $\rightarrow$ `soar_remediation_ledger` (`T2` notify SOAR).
 2. **SOAR Sync (`F4` + `T2`):**
    `T2` doorbell OR 10–30s timer $\rightarrow$ SOAR calls `F4` $\rightarrow$ reconciles OS firewall (`ban_ip` via `nftables`/`iptables`) AND compromised local accounts (`lock_user` via `usermod -L` + session kill).
-3. **LLM Forensics (`T3` + `F5` + `P6`):**
-   `T3` doorbell (or startup poll on `v_alerts_pending_ai`) $\rightarrow$ LLM worker calls `F5` (`fn_get_alert_context`) $\rightarrow$ summarizes outside Postgres $\rightarrow$ persists via `P6` (`sp_save_ai_report`).
+3. **On-Demand LLM Forensics (`F5` + `P6`):**
+   Analyst clicks **"Analyze Alert"** in UI $\rightarrow$ `llm_worker` calls `F5` (`fn_get_alert_context`) $\rightarrow$ summarizes outside Postgres $\rightarrow$ persists (`0..1`, upsert on re-analyze) via `P6` (`sp_save_ai_report`).
 4. **Admin Actions & Audit (`P2`, `P3`, `P4`, `P5` + `T4`, `T5`):**
    Dashboard authenticates (`P5`), sets `P4` before editing rules/`ip_registry`/`users` or invokes `P2`/`P3` $\rightarrow$ `T5` logs every manual edit into immutable `user_history` (`T4` blocks tampering).
 
@@ -144,8 +143,8 @@ For each `(rule_id, entity_type, entity_value)` hit in an ingested batch:
 | :--- | :--- | :--- |
 | **`cweb_ingest`** | `EXECUTE` on `sp_process_log_batch` only (runs `SECURITY DEFINER` with `statement_timeout = '5s'`). | Direct `SELECT`/`INSERT`/`UPDATE`/`DELETE` on any table. |
 | **`soar_agent`** | `EXECUTE` on `fn_get_active_remediations`; `LISTEN centinel_soar`. | Writing alerts/ledger/logs or reading `users`. |
-| **`llm_worker`** | `EXECUTE` on `fn_get_alert_context`, `sp_save_ai_report`; `SELECT` on `v_alerts_pending_ai`; `LISTEN centinel_alert`. | Editing alerts, rules, bans, or `users`. |
-| **`dashboard_app`** | `SELECT` on `v_dashboard_alerts`, `soar_remediation_ledger`, `user_history`, `correlation_rules`, `mitre_attack`, `ip_registry`; `EXECUTE` on `P2`, `P3`, `P4`, `P5` (and direct rule/user/`ip_registry` writes strictly inside `P4` transaction!). | Exposing `users.password_hash`; mutating `user_history` or `soar_remediation_ledger` (`T4` blocks); setting `alert_status` arbitrarily without `P4`. |
+| **`llm_worker`** | `EXECUTE` on `fn_get_alert_context`, `sp_save_ai_report` (invoked on-demand). | Editing alerts, rules, bans, or `users`. |
+| **`dashboard_app`** | `SELECT` on `v_dashboard_alerts`, `soar_remediation_ledger`, `user_history`, `correlation_rules`, `mitre_attack`, `ip_registry`; `EXECUTE` on `P2`, `P3`, `P4`, `P5` (and direct rule/user/`ip_registry` writes strictly inside `P4` transaction!); `LISTEN centinel_alert`. | Exposing `users.password_hash`; mutating `user_history` or `soar_remediation_ledger` (`T4` blocks); setting `alert_status` arbitrarily without `P4`. |
 
 ---
 
@@ -192,7 +191,6 @@ sentinel_siem/db/
 │   ├── trg_audit_immutable.sql
 │   └── trg_admin_audit.sql
 ├── 05_views/
-│   ├── v_alerts_pending_ai.sql
 │   └── v_dashboard_alerts.sql
 ├── 06_security/
 │   └── roles_and_grants.sql
@@ -214,5 +212,5 @@ Because **`trg_admin_audit` (`T5`) rejects anonymous changes** to `users`, `ip_r
 1. **DB Phase 1 — Schema, Types & Tables (`00_init/` + `01_tables/`)** *(12 small files)*
 2. **DB Phase 2 — Read-Only Functions (`02_functions/`)** *(5 separate files)*
 3. **DB Phase 3 — Procedures (`03_procedures/`)** *(7 separate files, culminating in `sp_process_log_batch.sql`)*
-4. **DB Phase 4 — Triggers & Views (`04_triggers/` + `05_views/`)** *(5 trigger files + 2 view files)*
+4. **DB Phase 4 — Triggers & Views (`04_triggers/` + `05_views/`)** *(5 trigger files + 1 view file)*
 5. **DB Phase 5 — Security, Seed Data & Mother Script (`06_security/` + `07_seed/` + `install.sql`)**
