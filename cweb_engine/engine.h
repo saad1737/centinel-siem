@@ -59,4 +59,7 @@ void batch_push(LogBatch* b, const LogRecord* rec);
 void batch_flush(LogBatch* b);
 void batch_check_age(LogBatch* b, time_t now);
 
+// for serve_ui.c
+HandlerState serve_index_handler(CwebContext* ctx);
+
 #endif
