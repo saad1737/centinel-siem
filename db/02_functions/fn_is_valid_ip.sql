@@ -1,12 +1,11 @@
 --fn_is_valid_ip : checks whether an ip is valid or not before the text is converted into inet
 
-create of replace function fn_is_valid_ip(p_ip text)
+create or replace function fn_is_valid_ip(p_ip text)
 returns boolean
 language plpgsql
 immutable           --function always returns the same output for the same input
 as $$
-begin
-    select 
+begin 
         if p_ip is null then                    --rejects null
             return false;
         end if;

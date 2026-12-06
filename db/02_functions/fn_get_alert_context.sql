@@ -31,7 +31,7 @@ declare
     v_evidence jsonb;
 begin
     select a.* into v_alert         --select all columns from the sec_alert table
-    from security_alerts as a
+    from centinel.security_alerts as a
     where a.alert_id = p_alert_id;
 
     if not found then               --if the requested alert could not be found, terminate the function
