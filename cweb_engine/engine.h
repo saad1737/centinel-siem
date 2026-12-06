@@ -9,15 +9,54 @@
 #include <time.h>
 #include <getopt.h>
 #include <unistd.h>
+#include <ctype.h>
+#include <sys/param.h>
 #include <cweb.h>
 
 #define ENGINE_DEFAULT_PORT 8765
 #define MAX_BATCH_CAPACITY 4096 // a batch can only have maximum of 4096 logs
 #define DEFAULT_BATCH_THRESHOLD 2048
+#define MAX_IP_LEN 64
+#define MAX_SERVICE_LEN 64
+#define MAX_FILE_NAME_LEN 128
+#define MAX_RAW_LOG_LEN 1024
+#define MAX_AGE_SEC 5
 
 typedef struct {
     int port;
     size_t batch_threshold;
-} EngineConfig;
+} EngineConfig; // for command line parsing
+
+typedef struct {
+    time_t event_time; // time of the event
+    time_t ingestion_time; // time of ingestion into db
+    char source_ip[MAX_IP_LEN]; // potential ip of the attacker
+    char service_name[MAX_SERVICE_LEN]; // E.g: ssh, nginx etc
+    char source_file[MAX_FILE_NAME_LEN]; // name of the log file the log taken from
+    char raw_log[MAX_RAW_LOG_LEN]; // the raw log test as it is
+} LogRecord; // data structure directly insertable into the database table suspicious_logs
+
+typedef struct {
+    LogRecord records[MAX_BATCH_CAPACITY];
+    size_t count;
+    size_t threshold;
+    time_t first_added_at;
+    uint64_t batch_seq;
+} LogBatch;
+
+// for log_parser.c
+int parse_ndjson_line(const char* line, time_t ingestion_time, LogRecord* out_record);
+typedef void (*LogRecordCallback)(const LogRecord* rec, void* user_data); // batch intake function
+uint32_t parse_ndjson_frame(char* payload, size_t payload_len, LogRecordCallback on_record, void* user_data);
+
+// extraction_helpers.c
+int extract_service_name(const char* raw_log, const char* source_file, char* out_service, size_t out_cap);
+int extract_source_ip(const char* raw_log, char* out_ip, size_t out_cap);
+
+// for batch.c
+void batch_init(LogBatch* b, size_t threshold);
+void batch_push(LogBatch* b, const LogRecord* rec);
+void batch_flush(LogBatch* b);
+void batch_check_age(LogBatch* b, time_t now);
 
 #endif
