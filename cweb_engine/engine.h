@@ -73,4 +73,7 @@ int flag_engine_init(const char* keywords_path);
 uint32_t flag_evaluate record(const LogRecord* rec);
 void flag_engine_destroy();
 
+// for serve_ui.c
+HandlerState serve_index_handler(CwebContext* ctx);
+
 #endif
