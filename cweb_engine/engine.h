@@ -44,6 +44,15 @@ typedef struct {
     uint64_t batch_seq;
 } LogBatch;
 
+typedef enum{
+    FLAG_NONE = 0,
+    FLAG_SSH_BF = 1 << 0,       //brute force of ssh
+    FLAG_WEB_ATTACK = 1 << 1,   //self explanatory
+    FLAG_SUDO_ABUSE = 1 << 2,   //priviledge escalation attempts and other sudo abuse like rm rf etc
+    FLAG_GENERIC    = 1 << 3    //others that we might not define rn
+
+}
+
 // for log_parser.c
 int parse_ndjson_line(const char* line, time_t ingestion_time, LogRecord* out_record);
 typedef void (*LogRecordCallback)(const LogRecord* rec, void* user_data); // batch intake function
@@ -58,6 +67,11 @@ void batch_init(LogBatch* b, size_t threshold);
 void batch_push(LogBatch* b, const LogRecord* rec);
 void batch_flush(LogBatch* b);
 void batch_check_age(LogBatch* b, time_t now);
+
+//for flag_engine.c
+int flag_engine_init(const char* keywords_path);
+uint32_t flag_evaluate record(const LogRecord* rec);
+void flag_engine_destroy();
 
 // for serve_ui.c
 HandlerState serve_index_handler(CwebContext* ctx);
