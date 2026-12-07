@@ -3,6 +3,7 @@
 static EngineConfig config = {
     .port = ENGINE_DEFAULT_PORT,
     .batch_threshold = DEFAULT_BATCH_THRESHOLD
+    .keywords_path = DEFAULT_KEYWORDS_PATH      //location of keywords file
 };
 
 static LogBatch worker_batch;
@@ -15,6 +16,14 @@ HandlerState get_health_handler(CwebContext* ctx) {
 
 // test
 static void on_parsed_record(const LogRecord* rec, void* user_data) {
+    //only pushing if its flagged
+
+    uint32_t flag = flag_evaluate_record(rec);
+    if(flag == FLAG_NONE)
+    {
+        return;
+    }
+
     batch_push((LogBatch*)user_data, rec);
 }
 
