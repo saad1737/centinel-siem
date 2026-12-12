@@ -153,6 +153,8 @@ int main(int argc, char** argv) {
     insert_route(GET, "/health", get_health_handler);
     insert_route(GET, "/ws/ingest", ws_ingest_handler);
 
+    // insert frontend
+    insert_route(GET, "/", serve_index_handler);
 
     tzset(); // ensures workers keep the local timezone when formatting timestamps inside the chrool jail
     int ret = cweb_run_server(config.port, NULL, 0);

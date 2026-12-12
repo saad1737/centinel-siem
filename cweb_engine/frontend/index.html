@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Centinel — Security Overview</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet" />
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        :root {
+            --bg-deep: #040914;
+            --surface: rgba(10, 20, 40, 0.72);
+            --surface-strong: rgba(8, 17, 34, 0.9);
+            --border: rgba(125, 175, 255, 0.12);
+            --border-bright: rgba(56, 189, 248, 0.32);
+            --text-main: #edf4ff;
+            --text-soft: #7f95b8;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        .telemetry-ribbon {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(115deg, rgba(8, 18, 38, 0.88) 0%, rgba(5, 12, 26, 0.94) 55%, rgba(10, 16, 36, 0.9) 100%);
+            border: 1px solid rgba(125, 175, 255, 0.14);
+            backdrop-filter: blur(22px);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.08),
+                0 24px 50px -24px rgba(0, 0, 0, 0.85);
+        }
+
+        .ribbon-cell {
+            position: relative;
+            transition: background 220ms ease;
+        }
+
+        .ribbon-cell:hover {
+            background: rgba(255, 255, 255, 0.025);
+        }
+
+        .ribbon-divider {
+            position: relative;
+        }
+
+        @media (min-width: 1024px) {
+            .ribbon-divider::before {
+                content: "";
+                position: absolute;
+                left: 0;
+                top: 18%;
+                bottom: 18%;
+                width: 1px;
+                background: linear-gradient(180deg, transparent, rgba(148, 197, 255, 0.18), transparent);
+            }
+        }
+
+        @keyframes slow-spin {
+            from {
+                transform: rotate(0deg);
+            }
+
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .radar-sweep {
+            transform-origin: 60px 60px;
+            animation: slow-spin 9s linear infinite;
+        }
+
+        body {
+            background-color: var(--bg-deep);
+            color: var(--text-main);
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            background-image:
+                radial-gradient(ellipse 65% 45% at 22% -5%, rgba(14, 165, 233, 0.22), transparent 62%),
+                radial-gradient(ellipse 50% 45% at 85% 15%, rgba(20, 184, 166, 0.16), transparent 60%),
+                radial-gradient(ellipse 45% 40% at 55% 105%, rgba(59, 130, 246, 0.16), transparent 65%),
+                radial-gradient(rgba(148, 197, 255, 0.11) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+        }
+
+        .glass {
+            background: linear-gradient(155deg, rgba(15, 28, 56, 0.78) 0%, rgba(7, 15, 31, 0.88) 100%);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.06),
+                0 18px 40px -18px rgba(0, 0, 0, 0.75);
+            transition: border-color 200ms ease, box-shadow 200ms ease, transform 200ms ease;
+        }
+
+        .glass:hover {
+            border-color: rgba(56, 189, 248, 0.26);
+        }
+
+        /* Featured KPI card with bottom radial emerald/cyan glow */
+        .glass-glow {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(160deg, rgba(14, 34, 62, 0.85) 0%, rgba(6, 20, 36, 0.94) 100%);
+            border: 1px solid rgba(45, 212, 191, 0.26);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.08),
+                0 20px 45px -20px rgba(20, 184, 166, 0.45);
+        }
+
+        .glass-glow::after {
+            content: "";
+            position: absolute;
+            inset: auto -20% -55% -20%;
+            height: 110px;
+            background: radial-gradient(ellipse at center, rgba(45, 212, 191, 0.34), transparent 70%);
+            pointer-events: none;
+        }
+
+        .kpi-num {
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.03em;
+        }
+
+        .nav-item {
+            color: var(--text-soft);
+            border: 1px solid transparent;
+            transition: all 180ms ease;
+        }
+
+        .nav-item:hover {
+            color: var(--text-main);
+            background: rgba(56, 189, 248, 0.06);
+        }
+
+        .nav-item.active {
+            color: #ffffff;
+            background: linear-gradient(90deg, rgba(14, 165, 233, 0.2) 0%, rgba(20, 184, 166, 0.08) 100%);
+            border-color: rgba(56, 189, 248, 0.28);
+            box-shadow: 0 8px 22px -12px rgba(14, 165, 233, 0.65);
+        }
+
+        .nav-item.active .nav-icon {
+            background: linear-gradient(135deg, #0ea5e9, #14b8a6);
+            color: #ffffff;
+            box-shadow: 0 0 16px rgba(14, 165, 233, 0.55);
+        }
+
+        .nav-icon {
+            background: rgba(255, 255, 255, 0.05);
+            color: #7dd3fc;
+            transition: all 180ms ease;
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background: #2dd4bf;
+            box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.7);
+            animation: pulse-ring 2s infinite;
+        }
+
+        .live-dot.demo {
+            background: #fbbf24;
+            animation: none;
+        }
+
+        @keyframes pulse-ring {
+            0% {
+                box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.65);
+            }
+
+            70% {
+                box-shadow: 0 0 0 8px rgba(45, 212, 191, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(45, 212, 191, 0);
+            }
+        }
+
+        .triage-row {
+            transition: background-color 150ms ease, border-color 150ms ease;
+        }
+
+        .triage-row:hover {
+            background: rgba(56, 189, 248, 0.07);
+            border-color: rgba(56, 189, 248, 0.24);
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(125, 175, 255, 0.18);
+            border-radius: 9999px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.42);
+        }
+    </style>
+</head>
+
+<body class="h-screen overflow-hidden flex text-[13.5px] antialiased selection:bg-sky-500/30">
+
+    <!-- Left Navigation -->
+    <aside
+        class="w-60 shrink-0 border-r border-white/10 bg-[#050c1b]/85 backdrop-blur-xl flex flex-col justify-between p-4">
+        <div>
+            <!-- Brand -->
+            <div class="flex items-center gap-3 px-2 py-2 mb-6">
+                <div
+                    class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-teal-400 flex items-center justify-center shadow-[0_0_24px_rgba(56,189,248,0.45)]">
+                    <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4"
+                        viewBox="0 0 24 24">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="font-bold text-[15px] tracking-tight text-white">Centinel</div>
+                    <div class="text-[11px] text-slate-400">Security Operations</div>
+                </div>
+            </div>
+
+            <!-- Nav Links -->
+            <nav class="space-y-1.5">
+                <button data-view="overview"
+                    class="nav-item active w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium">
+                    <span class="flex items-center gap-3">
+                        <span class="nav-icon w-7 h-7 rounded-lg flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                            </svg>
+                        </span>
+                        Overview
+                    </span>
+                </button>
+
+                <button data-view="alerts"
+                    class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium">
+                    <span class="flex items-center gap-3">
+                        <span class="nav-icon w-7 h-7 rounded-lg flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path
+                                    d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                <line x1="12" y1="9" x2="12" y2="13" />
+                                <line x1="12" y1="17" x2="12.01" y2="17" />
+                            </svg>
+                        </span>
+                        Alerts
+                    </span>
+                    <span id="nav-alert-badge"
+                        class="px-2 py-0.5 rounded-full bg-sky-400/15 text-sky-300 text-[11px] font-semibold">0</span>
+                </button>
+
+                <button data-view="soar"
+                    class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium">
+                    <span class="flex items-center gap-3">
+                        <span class="nav-icon w-7 h-7 rounded-lg flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="9" />
+                                <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+                            </svg>
+                        </span>
+                        Containment
+                    </span>
+                </button>
+
+                <button data-view="graph"
+                    class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium">
+                    <span class="flex items-center gap-3">
+                        <span class="nav-icon w-7 h-7 rounded-lg flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <circle cx="18" cy="5" r="3" />
+                                <circle cx="6" cy="12" r="3" />
+                                <circle cx="18" cy="19" r="3" />
+                                <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+                                <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+                            </svg>
+                        </span>
+                        Network Map
+                    </span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- Clean Status Footer -->
+        <div class="glass rounded-2xl p-3.5">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span id="status-dot" class="live-dot"></span>
+                    <span id="status-label" class="text-[12.5px] font-medium text-white">Live Monitoring</span>
+                </div>
+            </div>
+            <p id="status-sub" class="text-[11px] text-slate-400 mt-1.5">Receiving real-time telemetry</p>
+        </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+        <!-- Top Header -->
+        <header
+            class="h-16 shrink-0 px-7 flex items-center justify-between gap-4 border-b border-white/[0.06] bg-[#040914]/60 backdrop-blur-md">
+            <div class="flex items-center gap-3">
+                <h1 id="page-title" class="text-[18px] font-semibold tracking-tight text-white">Overview</h1>
+                <span id="threat-pill"
+                    class="px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-teal-500/15 text-teal-300 border border-teal-400/25">
+                    All Clear
+                </span>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div class="relative">
+                    <input id="global-filter" type="text" placeholder="Search IP, user, or threat..."
+                        class="w-64 pl-9 pr-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[12.5px] text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400/50 transition" />
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor"
+                        stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                </div>
+
+                <button id="btn-refresh" title="Refresh"
+                    class="p-2 rounded-xl bg-white/[0.04] border border-white/10 hover:border-sky-400/40 text-slate-300 hover:text-white transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+                        <polyline points="21 3 21 8 16 8" />
+                    </svg>
+                </button>
+
+                <button id="btn-ai-toggle"
+                    class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500/20 to-teal-500/20 border border-sky-400/35 hover:border-sky-300/60 text-sky-200 font-medium text-[12.5px] flex items-center gap-2 transition">
+                    <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2"
+                        viewBox="0 0 24 24">
+                        <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z" />
+                    </svg>
+                    Assistant
+                </button>
+            </div>
+        </header>
+
+        <!-- Workspace + Optional Assistant Panel -->
+        <div class="flex-1 flex min-h-0">
+            <main class="flex-1 overflow-y-auto p-7 min-w-0">
+
+                <!-- VIEW: OVERVIEW -->
+                <section id="view-overview" class="max-w-[1440px] mx-auto space-y-6">
+
+                    <!-- Row 1: Sculptural Telemetry Ribbon -->
+                    <div class="telemetry-ribbon rounded-3xl">
+                        <!-- Ambient aurora mesh -->
+                        <div class="pointer-events-none absolute inset-0">
+                            <div class="absolute -left-16 -top-20 w-72 h-72 rounded-full bg-sky-500/15 blur-3xl"></div>
+                            <div class="absolute left-1/3 -bottom-24 w-72 h-56 rounded-full bg-teal-400/15 blur-3xl">
+                            </div>
+                            <div class="absolute right-1/4 -top-20 w-64 h-64 rounded-full bg-rose-500/12 blur-3xl">
+                            </div>
+                            <div class="absolute -right-12 -bottom-20 w-64 h-64 rounded-full bg-indigo-500/15 blur-3xl">
+                            </div>
+                        </div>
+
+                        <!-- 4-Stage Flowing Metrics -->
+                        <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12">
+
+                            <!-- Stage 1: Flagged Events -->
+                            <div
+                                class="ribbon-cell lg:col-span-4 px-7 py-6 flex items-center justify-between overflow-hidden">
+                                <div>
+                                    <div
+                                        class="flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-[0.14em] text-sky-300/80">
+                                        <span
+                                            class="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8]"></span>
+                                        Flagged Events
+                                    </div>
+                                    <div id="kpi-logs"
+                                        class="kpi-num text-[44px] leading-none font-bold mt-2.5 bg-gradient-to-r from-white via-sky-100 to-sky-300 bg-clip-text text-transparent">
+                                        0
+                                    </div>
+                                    <div class="text-[12px] text-slate-400 mt-2">Suspicious activity detected</div>
+                                </div>
+
+                                <!-- Minimal orbital radar motif -->
+                                <svg class="w-24 h-24 shrink-0 opacity-75 -mr-2" viewBox="0 0 120 120" fill="none">
+                                    <circle cx="60" cy="60" r="46" stroke="rgba(56,189,248,0.14)"
+                                        stroke-dasharray="3 5" />
+                                    <circle cx="60" cy="60" r="30" stroke="rgba(56,189,248,0.2)" />
+                                    <circle cx="60" cy="60" r="14" stroke="rgba(45,212,191,0.3)" />
+                                    <g class="radar-sweep">
+                                        <path d="M60 60 L60 14 A46 46 0 0 1 102 42 Z" fill="url(#radarGrad)" />
+                                        <line x1="60" y1="60" x2="60" y2="14" stroke="#38bdf8" stroke-width="1.4" />
+                                    </g>
+                                    <circle cx="60" cy="60" r="3" fill="#2dd4bf" />
+                                    <defs>
+                                        <radialGradient id="radarGrad" cx="0" cy="0" r="1"
+                                            gradientUnits="userSpaceOnUse"
+                                            gradientTransform="translate(60 60) rotate(35) scale(46)">
+                                            <stop stop-color="#38bdf8" stop-opacity="0.32" />
+                                            <stop offset="1" stop-color="#38bdf8" stop-opacity="0" />
+                                        </radialGradient>
+                                    </defs>
+                                </svg>
+                            </div>
+
+                            <!-- Stage 2: Open Threats -->
+                            <div
+                                class="ribbon-cell ribbon-divider lg:col-span-3 px-7 py-6 flex flex-col justify-center">
+                                <div
+                                    class="flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-[0.14em] text-teal-300/85">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-teal-300 shadow-[0_0_10px_#2dd4bf]"></span>
+                                    Open Threats
+                                </div>
+                                <div id="kpi-alerts"
+                                    class="kpi-num text-[40px] leading-none font-bold text-white mt-2.5 drop-shadow-[0_0_24px_rgba(45,212,191,0.35)]">
+                                    0
+                                </div>
+                                <div class="text-[12px] text-teal-200/70 mt-2">Awaiting analyst triage</div>
+                            </div>
+
+                            <!-- Stage 3: Blocked Sources -->
+                            <div
+                                class="ribbon-cell ribbon-divider lg:col-span-3 px-7 py-6 flex flex-col justify-center">
+                                <div
+                                    class="flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-[0.14em] text-rose-300/85">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_10px_#fb7185]"></span>
+                                    Blocked Sources
+                                </div>
+                                <div id="kpi-bans"
+                                    class="kpi-num text-[40px] leading-none font-bold text-white mt-2.5 drop-shadow-[0_0_24px_rgba(251,113,133,0.35)]">
+                                    0
+                                </div>
+                                <div class="text-[12px] text-rose-200/70 mt-2">Auto-contained at firewall</div>
+                            </div>
+
+                            <!-- Stage 4: Locked Accounts -->
+                            <div
+                                class="ribbon-cell ribbon-divider lg:col-span-2 px-7 py-6 flex flex-col justify-center">
+                                <div
+                                    class="flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-[0.14em] text-indigo-300/85">
+                                    <span
+                                        class="w-1.5 h-1.5 rounded-full bg-indigo-400 shadow-[0_0_10px_#818cf8]"></span>
+                                    Locked
+                                </div>
+                                <div id="kpi-locks"
+                                    class="kpi-num text-[40px] leading-none font-bold text-white mt-2.5 drop-shadow-[0_0_24px_rgba(129,140,248,0.35)]">
+                                    0
+                                </div>
+                                <div class="text-[12px] text-indigo-200/70 mt-2">Accounts suspended</div>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- Row 2: Live Threat Activity Chart + Containment Posture Gauge -->
+                    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                        <div class="glass rounded-2xl p-6 xl:col-span-8 flex flex-col">
+                            <div class="flex items-center justify-between mb-5">
+                                <div>
+                                    <h2 class="text-[15px] font-semibold text-white">Threat Activity</h2>
+                                    <p class="text-[12px] text-slate-400 mt-0.5">Live attack intensity across monitored
+                                        services</p>
+                                </div>
+                                <div
+                                    class="flex items-center gap-2 text-[11.5px] text-sky-300 bg-sky-500/10 border border-sky-400/20 px-3 py-1 rounded-full">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_#38bdf8]"></span>
+                                    Real-time
+                                </div>
+                            </div>
+                            <div class="h-60 relative">
+                                <canvas id="velocity-chart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Containment Posture Arc Gauge -->
+                        <div class="glass rounded-2xl p-6 xl:col-span-4 flex flex-col justify-between">
+                            <div>
+                                <h2 class="text-[15px] font-semibold text-white">Containment Posture</h2>
+                                <p class="text-[12px] text-slate-400 mt-0.5">Automated response coverage</p>
+                            </div>
+
+                            <div class="relative flex items-center justify-center my-3">
+                                <svg class="w-44 h-44 -rotate-90" viewBox="0 0 160 160">
+                                    <defs>
+                                        <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                            <stop offset="0%" stop-color="#0ea5e9" />
+                                            <stop offset="100%" stop-color="#2dd4bf" />
+                                        </linearGradient>
+                                    </defs>
+                                    <circle cx="80" cy="80" r="64" fill="none" stroke="rgba(148,197,255,0.1)"
+                                        stroke-width="11" stroke-linecap="round" />
+                                    <circle id="posture-arc" cx="80" cy="80" r="64" fill="none" stroke="url(#gaugeGrad)"
+                                        stroke-width="11" stroke-linecap="round" stroke-dasharray="402.12"
+                                        stroke-dashoffset="402.12"
+                                        style="transition: stroke-dashoffset 500ms ease; filter: drop-shadow(0 0 10px rgba(45,212,191,0.55));" />
+                                </svg>
+                                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span id="posture-score" class="kpi-num text-3xl font-bold text-white">100%</span>
+                                    <span id="posture-label" class="text-[11.5px] text-teal-300 mt-0.5">Protected</span>
+                                </div>
+                            </div>
+
+                            <!-- Compact Severity Dots -->
+                            <div class="grid grid-cols-4 gap-2 pt-3 border-t border-white/[0.07] text-center">
+                                <div>
+                                    <div class="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                                        <span class="w-2 h-2 rounded-full bg-rose-400"></span>Crit
+                                    </div>
+                                    <div id="sev-crit" class="kpi-num text-[14px] font-semibold text-white mt-0.5">0
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>High
+                                    </div>
+                                    <div id="sev-high" class="kpi-num text-[14px] font-semibold text-white mt-0.5">0
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                                        <span class="w-2 h-2 rounded-full bg-sky-400"></span>Med
+                                    </div>
+                                    <div id="sev-med" class="kpi-num text-[14px] font-semibold text-white mt-0.5">0
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                                        <span class="w-2 h-2 rounded-full bg-slate-400"></span>Low
+                                    </div>
+                                    <div id="sev-low" class="kpi-num text-[14px] font-semibold text-white mt-0.5">0
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 3: Actionable Priority Queue + Recent Automated Responses -->
+                    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                        <!-- Priority Triage Queue -->
+                        <div class="glass rounded-2xl p-6 xl:col-span-7 flex flex-col">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h2 class="text-[15px] font-semibold text-white">Priority Queue</h2>
+                                    <p class="text-[12px] text-slate-400 mt-0.5">Active incidents awaiting analyst
+                                        review</p>
+                                </div>
+                                <button onclick="switchView('alerts')"
+                                    class="text-[12.5px] font-medium text-sky-300 hover:text-sky-200 transition">View
+                                    all →</button>
+                            </div>
+                            <div id="overview-alerts-list" class="space-y-2.5"></div>
+                        </div>
+
+                        <!-- Automated Responses -->
+                        <div class="glass rounded-2xl p-6 xl:col-span-5 flex flex-col">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h2 class="text-[15px] font-semibold text-white">Automated Responses</h2>
+                                    <p class="text-[12px] text-slate-400 mt-0.5">Recent blocks and account locks</p>
+                                </div>
+                                <button onclick="switchView('soar')"
+                                    class="text-[12.5px] font-medium text-sky-300 hover:text-sky-200 transition">Full
+                                    log →</button>
+                            </div>
+                            <div id="overview-soar-list" class="space-y-2.5 overflow-y-auto max-h-[340px] pr-1"></div>
+                        </div>
+                    </div>
+
+                </section>
+
+                <!-- VIEW: ALL ALERTS -->
+                <section id="view-alerts" class="hidden max-w-[1440px] mx-auto">
+                    <div class="glass rounded-2xl overflow-hidden">
+                        <div class="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+                            <div>
+                                <h2 class="text-[15px] font-semibold text-white">Security Alerts</h2>
+                                <p class="text-[12px] text-slate-400 mt-0.5">Select any row to inspect supporting logs
+                                </p>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr
+                                        class="border-b border-white/[0.08] text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                                        <th class="py-3 px-5">Severity</th>
+                                        <th class="py-3 px-5">Threat</th>
+                                        <th class="py-3 px-5">Source</th>
+                                        <th class="py-3 px-5">Events</th>
+                                        <th class="py-3 px-5">Last Seen</th>
+                                        <th class="py-3 px-5">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="full-alerts-body" class="divide-y divide-white/[0.06]"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW: CONTAINMENT (SOAR) -->
+                <section id="view-soar" class="hidden max-w-[1440px] mx-auto">
+                    <div class="glass rounded-2xl overflow-hidden">
+                        <div class="px-6 py-4 border-b border-white/[0.08]">
+                            <h2 class="text-[15px] font-semibold text-white">Containment History</h2>
+                            <p class="text-[12px] text-slate-400 mt-0.5">Automated IP blocks and account locks applied
+                                by the defense engine</p>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr
+                                        class="border-b border-white/[0.08] text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                                        <th class="py-3 px-5">Action</th>
+                                        <th class="py-3 px-5">Target</th>
+                                        <th class="py-3 px-5">Trigger</th>
+                                        <th class="py-3 px-5">Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="full-soar-body" class="divide-y divide-white/[0.06]"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW: NETWORK MAP -->
+                <section id="view-graph" class="hidden h-full">
+                    <div id="graph-container"
+                        class="glass rounded-2xl relative w-full h-[calc(100vh-9.5rem)] overflow-hidden">
+                        <canvas id="network-canvas" class="block w-full h-full"></canvas>
+
+                        <div
+                            class="absolute top-4 left-4 px-3.5 py-2 rounded-xl bg-[#050d1e]/80 border border-white/10 backdrop-blur-md flex items-center gap-4 text-[11.5px] text-slate-300">
+                            <span class="flex items-center gap-1.5"><span
+                                    class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>Host</span>
+                            <span class="flex items-center gap-1.5"><span
+                                    class="w-2.5 h-2.5 rounded-full bg-teal-400"></span>Service</span>
+                            <span class="flex items-center gap-1.5"><span
+                                    class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Active Threat</span>
+                            <span class="flex items-center gap-1.5"><span
+                                    class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Blocked</span>
+                        </div>
+
+                        <div class="absolute top-4 right-4 flex items-center gap-2">
+                            <button id="btn-graph-reset"
+                                class="px-3 py-1.5 rounded-xl bg-[#050d1e]/80 border border-white/10 hover:border-sky-400/40 text-[12px] text-slate-300 hover:text-white transition">Reset
+                                View</button>
+                            <button id="btn-graph-reheat"
+                                class="px-3 py-1.5 rounded-xl bg-[#050d1e]/80 border border-white/10 hover:border-sky-400/40 text-[12px] text-slate-300 hover:text-white transition">Re-center</button>
+                        </div>
+
+                        <div
+                            class="absolute bottom-4 left-4 px-3.5 py-1.5 rounded-xl bg-[#050d1e]/80 border border-white/10 text-[11.5px] text-slate-400">
+                            Drag nodes · Scroll to zoom · Hover to isolate
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+
+            <!-- Collapsible AI Assistant Panel (hidden by default for clean overview) -->
+            <aside id="chat-panel"
+                class="hidden w-80 shrink-0 border-l border-white/10 bg-[#050c1b]/90 backdrop-blur-xl flex flex-col">
+                <div class="h-14 px-5 border-b border-white/10 flex items-center justify-between">
+                    <span class="font-semibold text-[13.5px] text-sky-200">Security Assistant</span>
+                    <button id="btn-chat-clear" class="text-[11.5px] text-slate-400 hover:text-white">Clear</button>
+                </div>
+
+                <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3">
+                    <p class="text-[12.5px] text-slate-400">Ask for a quick summary of open threats or recent
+                        containment actions.</p>
+                    <div class="space-y-2">
+                        <button onclick="sendQuickPrompt('Summarize open threats')"
+                            class="w-full text-left px-3.5 py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-sky-500/10 hover:border-sky-400/30 text-[12.5px] transition">Summarize
+                            open threats</button>
+                        <button onclick="sendQuickPrompt('List blocked sources')"
+                            class="w-full text-left px-3.5 py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-sky-500/10 hover:border-sky-400/30 text-[12.5px] transition">List
+                            blocked sources</button>
+                        <button onclick="sendQuickPrompt('Recommend next steps')"
+                            class="w-full text-left px-3.5 py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-sky-500/10 hover:border-sky-400/30 text-[12.5px] transition">Recommend
+                            next steps</button>
+                    </div>
+                </div>
+
+                <form id="chat-form" class="p-3.5 border-t border-white/10 flex gap-2">
+                    <input id="chat-input" type="text" placeholder="Ask a question..."
+                        class="flex-1 px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/10 text-[12.5px] text-white focus:outline-none focus:border-sky-400/50" />
+                    <button type="submit"
+                        class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-teal-500 text-slate-950 font-semibold text-[12.5px] hover:opacity-90 transition">Send</button>
+                </form>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Evidence Drawer -->
+    <div id="evidence-backdrop" onclick="closeDrawer()"
+        class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 opacity-0 transition-opacity duration-200"></div>
+    <div id="evidence-drawer"
+        class="fixed top-0 right-0 h-full w-full max-w-xl bg-[#071124] border-l border-white/10 z-50 translate-x-full transition-transform duration-200 flex flex-col">
+        <div class="p-6 border-b border-white/10 flex items-start justify-between gap-4">
+            <div>
+                <h3 id="drawer-rule" class="font-semibold text-[16px] text-white">Incident Evidence</h3>
+                <p id="drawer-meta" class="text-[12.5px] text-slate-400 mt-1"></p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="drawer-resolve-btn"
+                    class="px-3 py-1.5 rounded-xl bg-teal-500/20 border border-teal-400/35 text-teal-200 text-[12px] font-medium hover:bg-teal-500/30 transition">Mark
+                    Resolved</button>
+                <button onclick="closeDrawer()"
+                    class="p-1.5 rounded-xl border border-white/10 text-slate-400 hover:text-white">✕</button>
+            </div>
+        </div>
+        <div id="drawer-logs" class="flex-1 overflow-y-auto p-6 space-y-3"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://127.0.0.1:8766';
+
+        const MOCK_DATA = {
+            stats: { suspicious_logs: 142, active_alerts: 4, active_bans: 2, active_locks: 1 },
+            alerts: [
+                { alert_id: 101, rule_name: 'R1_ssh_bruteforce', severity: 3, entity_type: 'ip', entity_value: '203.0.113.45', hit_count: 18, alert_status: 'open', last_seen: new Date().toISOString(), source_ip: '203.0.113.45' },
+                { alert_id: 102, rule_name: 'R2_web_sqli_probe', severity: 4, entity_type: 'ip', entity_value: '198.51.100.22', hit_count: 9, alert_status: 'investigating', last_seen: new Date().toISOString(), source_ip: '198.51.100.22' },
+                { alert_id: 103, rule_name: 'R3_sudo_abuse', severity: 4, entity_type: 'user', entity_value: 'dev_intern', hit_count: 4, alert_status: 'open', last_seen: new Date().toISOString(), actor_user: 'dev_intern' },
+                { alert_id: 104, rule_name: 'R4_ip_rule_lock', severity: 2, entity_type: 'ip', entity_value: '192.0.2.88', hit_count: 5, alert_status: 'open', last_seen: new Date().toISOString(), source_ip: '192.0.2.88' },
+            ],
+            soar: [
+                { ledger_id: 14, target_type: 'ip', target: '203.0.113.45', alert_id: 101, decision: 'ban', reason: 'automatic ban by rule: R1_ssh_bruteforce', created_at: new Date().toISOString() },
+                { ledger_id: 13, target_type: 'ip', target: '198.51.100.22', alert_id: 102, decision: 'ban', reason: 'automatic ban by rule: R2_web_sqli_probe', created_at: new Date(Date.now() - 45000).toISOString() },
+                { ledger_id: 12, target_type: 'user', target: 'dev_intern', alert_id: 103, decision: 'lock', reason: 'automatic user lock: R3_sudo_abuse', created_at: new Date(Date.now() - 120000).toISOString() },
+            ]
+        };
+
+        let state = { stats: { suspicious_logs: 0, active_alerts: 0, active_bans: 0, active_locks: 0 }, alerts: [], soar: [] };
+        let isPreviewMode = false;
+        let currentView = 'overview';
+        let filterQuery = '';
+
+        let velocityChart = null;
+        let velocityHistory = [];
+        let lastTotalHits = null;
+        let smoothedVelocity = 0;
+
+        function esc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        // Translate internal rule keys into analyst-friendly titles
+        function humanizeRule(name) {
+            if (!name) return 'Security Alert';
+            const map = {
+                R1_ssh_bruteforce: 'SSH Brute Force',
+                R2_web_sqli_probe: 'SQL Injection Probe',
+                R2_web_attack: 'Web Application Attack',
+                R3_sudo_abuse: 'Privilege Escalation Attempt',
+                R4_ip_rule_lock: 'Repeated Offender Activity',
+            };
+            if (map[name]) return map[name];
+            return name
+                .replace(/^R\d+_/, '')
+                .replace(/_/g, ' ')
+                .replace(/\b\w/g, c => c.toUpperCase());
+        }
+
+        function humanizeReason(reason) {
+            if (!reason) return 'Automated policy action';
+            const m = reason.match(/rule:\s*([A-Za-z0-9_]+)/i);
+            if (m) return `Triggered by ${humanizeRule(m[1])}`;
+            return reason;
+        }
+
+        function sevPill(sev) {
+            const n = Number(sev);
+            if (n >= 4) return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-400/25">Critical</span>`;
+            if (n === 3) return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/25">High</span>`;
+            if (n === 2) return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/25">Medium</span>`;
+            return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-500/15 text-slate-300 border border-slate-400/25">Low</span>`;
+        }
+
+        function fmtTime(ts) {
+            if (!ts) return '—';
+            const d = new Date(ts);
+            return isNaN(d) ? ts : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        /* ---------- Chart ---------- */
+        function initCharts() {
+            const ctx = document.getElementById('velocity-chart').getContext('2d');
+            velocityChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Threat Events',
+                        data: [],
+                        borderColor: '#38bdf8',
+                        borderWidth: 2.5,
+                        fill: true,
+                        tension: 0.42,
+                        cubicInterpolationMode: 'monotone',
+                        pointRadius: 2.5,
+                        pointBackgroundColor: '#2dd4bf',
+                        pointBorderColor: '#040914',
+                        pointBorderWidth: 1.5,
+                        pointHoverRadius: 5,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(6, 15, 32, 0.94)',
+                            borderColor: 'rgba(56, 189, 248, 0.3)',
+                            borderWidth: 1,
+                            padding: 10,
+                            titleColor: '#94a3b8',
+                            bodyColor: '#ffffff',
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#64748b', maxTicksLimit: 6, font: { family: 'Plus Jakarta Sans', size: 11 } }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(148, 197, 255, 0.08)' },
+                            ticks: { color: '#64748b', font: { family: 'Plus Jakarta Sans', size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateCharts() {
+            if (!velocityChart) return;
+
+            const totalHits = state.alerts.reduce((acc, a) => acc + (Number(a.hit_count) || 0), 0);
+            const rawDelta = lastTotalHits === null ? 0 : Math.max(0, totalHits - lastTotalHits);
+            lastTotalHits = totalHits;
+
+            smoothedVelocity = +(smoothedVelocity * 0.35 + rawDelta * 0.65).toFixed(1);
+
+            const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            if (velocityHistory.length === 0) {
+                for (let i = 34; i >= 1; i--) {
+                    const t = new Date(Date.now() - i * 750).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    velocityHistory.push({ label: t, value: 0 });
+                }
+            }
+            velocityHistory.push({ label: nowLabel, value: smoothedVelocity });
+            if (velocityHistory.length > 35) velocityHistory.shift();
+
+            const ctx = velocityChart.ctx;
+            const grad = ctx.createLinearGradient(0, 0, 0, velocityChart.height || 240);
+            grad.addColorStop(0, 'rgba(56, 189, 248, 0.38)');
+            grad.addColorStop(0.55, 'rgba(45, 212, 191, 0.12)');
+            grad.addColorStop(1, 'rgba(14, 165, 233, 0.00)');
+
+            const ds = velocityChart.data.datasets[0];
+            velocityChart.data.labels = velocityHistory.map(p => p.label);
+            ds.data = velocityHistory.map(p => p.value);
+            ds.backgroundColor = grad;
+            // Show subtle glowing dots only on non-zero peaks so flat baselines stay sleek
+            ds.pointRadius = velocityHistory.map(p => p.value > 0.4 ? 3 : 0);
+            velocityChart.update('none');
+
+            // Update Containment Posture Arc Gauge
+            const openAlerts = state.alerts.filter(a => a.alert_status === 'open' || a.alert_status === 'investigating');
+            const uniqueSources = new Set(openAlerts.map(a => a.entity_value)).size;
+            const contained = (state.stats.active_bans || 0) + (state.stats.active_locks || 0);
+            const pct = uniqueSources === 0 ? 100 : Math.min(100, Math.round((contained / uniqueSources) * 100));
+
+            const arc = document.getElementById('posture-arc');
+            const circumference = 402.12;
+            if (arc) arc.style.strokeDashoffset = (circumference * (1 - pct / 100)).toFixed(1);
+            document.getElementById('posture-score').textContent = `${pct}%`;
+            document.getElementById('posture-label').textContent =
+                pct >= 80 ? 'Protected' : pct >= 50 ? 'Mitigating' : 'Needs Review';
+
+            // Severity counts
+            const countSev = s => openAlerts.filter(a => Number(a.severity) === s).length;
+            document.getElementById('sev-crit').textContent = countSev(4);
+            document.getElementById('sev-high').textContent = countSev(3);
+            document.getElementById('sev-med').textContent = countSev(2);
+            document.getElementById('sev-low').textContent = countSev(1);
+
+            // Top Threat Status Pill
+            const pill = document.getElementById('threat-pill');
+            if (smoothedVelocity >= 8) {
+                pill.textContent = 'Active Attack';
+                pill.className = 'px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-rose-500/20 text-rose-300 border border-rose-400/35 animate-pulse';
+            } else if (smoothedVelocity > 0.4) {
+                pill.textContent = 'Elevated Activity';
+                pill.className = 'px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-amber-500/15 text-amber-300 border border-amber-400/30';
+            } else {
+                pill.textContent = 'All Clear';
+                pill.className = 'px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-teal-500/15 text-teal-300 border border-teal-400/25';
+            }
+        }
+
+        /* ---------- Rendering ---------- */
+        function matchesFilter(obj) {
+            if (!filterQuery) return true;
+            return JSON.stringify(obj).toLowerCase().includes(filterQuery);
+        }
+
+        function statusSelectHtml(a) {
+            const opts = [
+                ['open', 'Open'],
+                ['investigating', 'Investigating'],
+                ['resolved', 'Resolved'],
+                ['false_positive', 'False Positive']
+            ];
+            return `
+        <select onclick="event.stopPropagation()" onchange="setAlertStatus(${a.alert_id}, this.value)"
+          class="bg-[#071226] border border-white/15 rounded-lg px-2.5 py-1 text-[12px] text-slate-200 focus:outline-none focus:border-sky-400/60">
+          ${opts.map(([v, label]) => `<option value="${v}" ${a.alert_status === v ? 'selected' : ''}>${label}</option>`).join('')}
+        </select>`;
+        }
+
+        function renderAll() {
+            document.getElementById('kpi-logs').textContent = (state.stats.suspicious_logs ?? 0).toLocaleString();
+            document.getElementById('kpi-alerts').textContent = (state.stats.active_alerts ?? 0).toLocaleString();
+            document.getElementById('kpi-bans').textContent = (state.stats.active_bans ?? 0).toLocaleString();
+            document.getElementById('kpi-locks').textContent = (state.stats.active_locks ?? 0).toLocaleString();
+            document.getElementById('nav-alert-badge').textContent = state.stats.active_alerts ?? 0;
+
+            const filteredAlerts = state.alerts.filter(matchesFilter);
+            const filteredSoar = state.soar.filter(matchesFilter);
+            const priorityAlerts = filteredAlerts
+                .filter(a => a.alert_status === 'open' || a.alert_status === 'investigating')
+                .sort((a, b) => (Number(b.severity) - Number(a.severity)) || (Number(b.hit_count) - Number(a.hit_count)));
+
+            // Overview Priority Queue (analyst-friendly cards with direct Resolve/Inspect)
+            document.getElementById('overview-alerts-list').innerHTML = priorityAlerts.slice(0, 6).map(a => `
+        <div onclick="openEvidence(${a.alert_id})" class="triage-row rounded-xl px-4 py-3 bg-white/[0.025] border border-white/[0.06] flex items-center justify-between gap-4 cursor-pointer">
+          <div class="min-w-0 flex items-center gap-3.5">
+            ${sevPill(a.severity)}
+            <div class="min-w-0">
+              <div class="font-semibold text-[13.5px] text-white truncate">${esc(humanizeRule(a.rule_name))}</div>
+              <div class="text-[12px] text-slate-400 mt-0.5 flex items-center gap-2">
+                <span class="font-mono text-slate-300">${esc(a.entity_value)}</span>
+                <span>·</span>
+                <span>${esc(a.hit_count)} events</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="event.stopPropagation(); setAlertStatus(${a.alert_id}, 'resolved')"
+              class="px-3 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/25 text-teal-200 text-[12px] font-medium transition">
+              Resolve
+            </button>
+          </div>
+        </div>
+      `).join('') || `<div class="py-12 text-center text-slate-400 text-[13px]">No open threats requiring action.</div>`;
+
+            // Overview Automated Responses
+            document.getElementById('overview-soar-list').innerHTML = filteredSoar.slice(0, 7).map(s => {
+                const isBan = s.decision === 'ban';
+                const target = s.target || s.target_ip || s.target_user || 'Unknown';
+                return `
+          <div class="rounded-xl px-4 py-3 bg-white/[0.025] border border-white/[0.06] flex items-center justify-between gap-3">
+            <div class="min-w-0 flex items-center gap-3">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isBan ? 'bg-rose-400 shadow-[0_0_10px_#fb7185]' : 'bg-indigo-400 shadow-[0_0_10px_#818cf8]'}"></span>
+              <div class="min-w-0">
+                <div class="font-mono text-[13px] font-medium text-white truncate">${esc(target)}</div>
+                <div class="text-[11.5px] text-slate-400 truncate mt-0.5">${esc(humanizeReason(s.reason))}</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isBan ? 'bg-rose-500/15 text-rose-300' : 'bg-indigo-500/15 text-indigo-300'}">${isBan ? 'Blocked' : 'Locked'}</span>
+              <div class="text-[11px] text-slate-500 mt-1">${fmtTime(s.created_at)}</div>
+            </div>
+          </div>
+        `;
+            }).join('') || `<div class="py-12 text-center text-slate-400 text-[13px]">No automated actions taken yet.</div>`;
+
+            // Full Alerts Table
+            document.getElementById('full-alerts-body').innerHTML = filteredAlerts.map(a => `
+        <tr onclick="openEvidence(${a.alert_id})" class="hover:bg-sky-500/[0.06] cursor-pointer transition">
+          <td class="py-3.5 px-5">${sevPill(a.severity)}</td>
+          <td class="py-3.5 px-5 font-medium text-white">${esc(humanizeRule(a.rule_name))}</td>
+          <td class="py-3.5 px-5 font-mono text-[12.5px] text-slate-300">${esc(a.entity_value)}</td>
+          <td class="py-3.5 px-5 text-slate-300">${esc(a.hit_count)}</td>
+          <td class="py-3.5 px-5 text-[12px] text-slate-400">${fmtTime(a.last_seen || a.created_at)}</td>
+          <td class="py-3.5 px-5">${statusSelectHtml(a)}</td>
+        </tr>
+      `).join('') || `<tr><td colspan="6" class="py-10 text-center text-slate-400">No matching alerts</td></tr>`;
+
+            // Full Containment Table
+            document.getElementById('full-soar-body').innerHTML = filteredSoar.map(s => {
+                const isBan = s.decision === 'ban';
+                return `
+          <tr class="hover:bg-sky-500/[0.04] transition">
+            <td class="py-3.5 px-5"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isBan ? 'bg-rose-500/15 text-rose-300' : 'bg-indigo-500/15 text-indigo-300'}">${isBan ? 'IP Blocked' : 'Account Locked'}</span></td>
+            <td class="py-3.5 px-5 font-mono text-[12.5px] text-white">${esc(s.target || s.target_ip || s.target_user)}</td>
+            <td class="py-3.5 px-5 text-slate-300">${esc(humanizeReason(s.reason))}</td>
+            <td class="py-3.5 px-5 text-[12px] text-slate-400">${fmtTime(s.created_at)}</td>
+          </tr>
+        `;
+            }).join('') || `<tr><td colspan="4" class="py-10 text-center text-slate-400">No containment records yet</td></tr>`;
+
+            syncGraphData();
+        }
+
+        /* ---------- API ---------- */
+        async function refreshAll() {
+            try {
+                const [stats, alerts, soar] = await Promise.all([
+                    fetch(`${API_BASE}/api/stats`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_BASE}/api/alerts`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_BASE}/api/soar`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                ]);
+                state = { stats, alerts, soar };
+                isPreviewMode = false;
+                document.getElementById('status-label').textContent = 'Live Monitoring';
+                document.getElementById('status-sub').textContent = 'Receiving real-time telemetry';
+                document.getElementById('status-dot').classList.remove('demo');
+            } catch {
+                if (!isPreviewMode) {
+                    state = structuredClone(MOCK_DATA);
+                    isPreviewMode = true;
+                    document.getElementById('status-label').textContent = 'Demo Mode';
+                    document.getElementById('status-sub').textContent = 'Showing sample telemetry';
+                    document.getElementById('status-dot').classList.add('demo');
+                }
+            }
+            renderAll();
+            updateCharts();
+        }
+
+        async function setAlertStatus(alertId, status) {
+            if (isPreviewMode) {
+                const a = state.alerts.find(x => x.alert_id === alertId);
+                if (a) a.alert_status = status;
+                state.stats.active_alerts = state.alerts.filter(x => x.alert_status === 'open' || x.alert_status === 'investigating').length;
+                renderAll();
+                updateCharts();
+                return;
+            }
+            await fetch(`${API_BASE}/api/alerts/${alertId}/status?s=${encodeURIComponent(status)}`, { method: 'POST' });
+            refreshAll();
+        }
+
+        async function openEvidence(alertId) {
+            const alert = state.alerts.find(a => a.alert_id === alertId);
+            if (!alert) return;
+
+            document.getElementById('drawer-rule').textContent = humanizeRule(alert.rule_name);
+            document.getElementById('drawer-meta').textContent =
+                `Source: ${alert.entity_value} · ${alert.hit_count} matching events`;
+
+            document.getElementById('drawer-resolve-btn').onclick = () => {
+                setAlertStatus(alert.alert_id, 'resolved');
+                closeDrawer();
+            };
+
+            const container = document.getElementById('drawer-logs');
+            container.innerHTML = `<div class="py-10 text-center text-slate-400 text-[13px]">Loading supporting logs...</div>`;
+
+            const backdrop = document.getElementById('evidence-backdrop');
+            const drawer = document.getElementById('evidence-drawer');
+            backdrop.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                backdrop.classList.remove('opacity-0');
+                drawer.classList.remove('translate-x-full');
+            });
+
+            let logs = [];
+            if (isPreviewMode) {
+                logs = [{
+                    event_time: new Date().toISOString(),
+                    service_name: 'sshd',
+                    source_ip: alert.source_ip || alert.entity_value,
+                    raw_log: `Failed password for ${alert.actor_user || 'root'} from ${alert.source_ip || alert.entity_value} port 51204 ssh2`
+                }];
+            } else {
+                try {
+                    logs = await fetch(`${API_BASE}/api/alerts/${alertId}/logs`).then(r => r.json());
+                } catch { logs = []; }
+            }
+
+            container.innerHTML = logs.map(l => `
+        <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1.5">
+          <div class="flex items-center justify-between text-[11.5px] text-slate-400">
+            <span class="font-medium text-sky-300">${esc(l.service_name || 'system')}</span>
+            <span>${fmtTime(l.event_time)}</span>
+          </div>
+          <div class="font-mono text-[11.5px] text-slate-200 break-all leading-relaxed">${esc(l.raw_log)}</div>
+        </div>
+      `).join('') || `<div class="py-10 text-center text-slate-400 text-[13px]">No raw logs attached to this incident.</div>`;
+        }
+
+        function closeDrawer() {
+            const backdrop = document.getElementById('evidence-backdrop');
+            const drawer = document.getElementById('evidence-drawer');
+            backdrop.classList.add('opacity-0');
+            drawer.classList.add('translate-x-full');
+            setTimeout(() => backdrop.classList.add('hidden'), 200);
+        }
+
+        /* ---------- Network Map (with ResizeObserver fix) ---------- */
+        const graph = {
+            canvas: null, ctx: null,
+            w: 800, h: 500,
+            nodes: [], edges: [],
+            scale: 1, tx: 0, ty: 0,
+            dragNode: null, hoverNode: null
+        };
+
+        function resizeGraphCanvas() {
+            if (!graph.canvas) return;
+            const rect = graph.canvas.parentElement.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+            const dpr = window.devicePixelRatio || 1;
+            graph.w = rect.width;
+            graph.h = rect.height;
+            graph.canvas.width = Math.round(rect.width * dpr);
+            graph.canvas.height = Math.round(rect.height * dpr);
+            graph.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function syncGraphData() {
+            const bannedSet = new Set(
+                state.soar.filter(s => s.decision === 'ban' || s.decision === 'lock')
+                    .map(s => `${s.target_type}:${s.target || s.target_ip || s.target_user}`)
+            );
+
+            const existing = new Map(graph.nodes.map(n => [n.id, n]));
+            const nextNodes = [];
+            const nextEdges = [];
+
+            const addNode = (id, label, kind, radius) => {
+                const prev = existing.get(id);
+                const angle = Math.random() * Math.PI * 2;
+                const dist = kind === 'host' ? 0 : (kind === 'service' ? 95 : 205 + Math.random() * 55);
+                nextNodes.push(prev ? { ...prev, label, kind, r: radius } : {
+                    id, label, kind, r: radius,
+                    x: Math.cos(angle) * dist,
+                    y: Math.sin(angle) * dist,
+                    vx: 0, vy: 0
+                });
+            };
+
+            addNode('host', 'Protected Host', 'host', 14);
+            addNode('svc:sshd', 'SSH', 'service', 7);
+            addNode('svc:nginx', 'Web', 'service', 7);
+            addNode('svc:sudo', 'Privilege', 'service', 7);
+            nextEdges.push(['host', 'svc:sshd'], ['host', 'svc:nginx'], ['host', 'svc:sudo']);
+
+            const seenEntities = new Set();
+            state.alerts.slice(0, 28).forEach(a => {
+                const key = `${a.entity_type}:${a.entity_value}`;
+                if (seenEntities.has(key)) return;
+                seenEntities.add(key);
+                const isBanned = bannedSet.has(key);
+                addNode(key, a.entity_value, isBanned ? 'banned' : 'alert', isBanned ? 11 : 9);
+                const svc = (a.rule_name || '').toLowerCase().includes('web') ? 'svc:nginx'
+                    : (a.rule_name || '').toLowerCase().includes('sudo') ? 'svc:sudo' : 'svc:sshd';
+                nextEdges.push([key, 'host'], [key, svc]);
+            });
+
+            graph.nodes = nextNodes;
+            graph.edges = nextEdges;
+        }
+
+        function stepGraph() {
+            const nodes = graph.nodes;
+            const byId = new Map(nodes.map(n => [n.id, n]));
+
+            for (let i = 0; i < nodes.length; i++) {
+                const a = nodes[i];
+                if (a.id === 'host') { a.x = 0; a.y = 0; continue; }
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const b = nodes[j];
+                    const dx = a.x - b.x, dy = a.y - b.y;
+                    const d2 = dx * dx + dy * dy + 1;
+                    const d = Math.sqrt(d2);
+                    const repulse = 4400 / d2;
+                    const fx = (dx / d) * repulse, fy = (dy / d) * repulse;
+                    if (a !== graph.dragNode) { a.vx += fx; a.vy += fy; }
+                    if (b !== graph.dragNode && b.id !== 'host') { b.vx -= fx; b.vy -= fy; }
+                }
+            }
+
+            for (const [u, v] of graph.edges) {
+                const a = byId.get(u), b = byId.get(v);
+                if (!a || !b) continue;
+                const dx = b.x - a.x, dy = b.y - a.y;
+                const d = Math.sqrt(dx * dx + dy * dy) || 1;
+                const target = (a.kind === 'service' || b.kind === 'service') ? 95 : 195;
+                const force = (d - target) * 0.008;
+                const fx = (dx / d) * force, fy = (dy / d) * force;
+                if (a.id !== 'host' && a !== graph.dragNode) { a.vx += fx; a.vy += fy; }
+                if (b.id !== 'host' && b !== graph.dragNode) { b.vx -= fx; b.vy -= fy; }
+            }
+
+            for (const n of nodes) {
+                if (n.id === 'host' || n === graph.dragNode) continue;
+                n.vx *= 0.84; n.vy *= 0.84;
+                n.x += n.vx; n.y += n.vy;
+            }
+        }
+
+        function drawGraph() {
+            if (currentView === 'graph' && graph.ctx) {
+                stepGraph();
+                const ctx = graph.ctx;
+                ctx.clearRect(0, 0, graph.w, graph.h);
+                ctx.save();
+                ctx.translate(graph.w / 2 + graph.tx, graph.h / 2 + graph.ty);
+                ctx.scale(graph.scale, graph.scale);
+
+                const byId = new Map(graph.nodes.map(n => [n.id, n]));
+                for (const [u, v] of graph.edges) {
+                    const a = byId.get(u), b = byId.get(v);
+                    if (!a || !b) continue;
+                    const dim = graph.hoverNode && graph.hoverNode !== a && graph.hoverNode !== b;
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(b.x, b.y);
+                    ctx.strokeStyle = a.kind === 'banned' || b.kind === 'banned'
+                        ? (dim ? 'rgba(244,63,94,0.08)' : 'rgba(244,63,94,0.34)')
+                        : (dim ? 'rgba(125,211,252,0.06)' : 'rgba(125,211,252,0.22)');
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+                }
+
+                for (const n of graph.nodes) {
+                    const dim = graph.hoverNode && graph.hoverNode !== n;
+                    const color = n.kind === 'host' ? '#38bdf8'
+                        : n.kind === 'service' ? '#2dd4bf'
+                            : n.kind === 'banned' ? '#fb7185' : '#fbbf24';
+
+                    ctx.globalAlpha = dim ? 0.22 : 1;
+                    if (n.kind === 'banned' || n.kind === 'alert' || n.kind === 'host') {
+                        ctx.beginPath();
+                        ctx.arc(n.x, n.y, n.r + 5, 0, Math.PI * 2);
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+
+                    ctx.beginPath();
+                    ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+
+                    ctx.font = n.kind === 'host' ? '600 11.5px Plus Jakarta Sans' : '11px JetBrains Mono';
+                    ctx.fillStyle = '#e2eeff';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(n.label, n.x, n.y + n.r + 16);
+                    ctx.globalAlpha = 1;
+                }
+                ctx.restore();
+            }
+            requestAnimationFrame(drawGraph);
+        }
+
+        function initGraph() {
+            graph.canvas = document.getElementById('network-canvas');
+            graph.ctx = graph.canvas.getContext('2d');
+
+            const ro = new ResizeObserver(() => resizeGraphCanvas());
+            ro.observe(graph.canvas.parentElement);
+            resizeGraphCanvas();
+
+            const toWorld = e => {
+                const r = graph.canvas.getBoundingClientRect();
+                return {
+                    x: (e.clientX - r.left - graph.w / 2 - graph.tx) / graph.scale,
+                    y: (e.clientY - r.top - graph.h / 2 - graph.ty) / graph.scale
+                };
+            };
+
+            graph.canvas.addEventListener('mousedown', e => {
+                const p = toWorld(e);
+                graph.dragNode = graph.nodes.find(n => Math.hypot(n.x - p.x, n.y - p.y) <= n.r + 6) || null;
+            });
+            window.addEventListener('mouseup', () => { graph.dragNode = null; });
+            graph.canvas.addEventListener('mousemove', e => {
+                const p = toWorld(e);
+                if (graph.dragNode) {
+                    graph.dragNode.x = p.x; graph.dragNode.y = p.y;
+                    graph.dragNode.vx = 0; graph.dragNode.vy = 0;
+                } else {
+                    graph.hoverNode = graph.nodes.find(n => Math.hypot(n.x - p.x, n.y - p.y) <= n.r + 6) || null;
+                }
+            });
+            graph.canvas.addEventListener('wheel', e => {
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.08 : 0.92;
+                graph.scale = Math.min(2.5, Math.max(0.45, graph.scale * factor));
+            }, { passive: false });
+
+            document.getElementById('btn-graph-reset').onclick = () => { graph.scale = 1; graph.tx = 0; graph.ty = 0; };
+            document.getElementById('btn-graph-reheat').onclick = () => {
+                graph.nodes.forEach(n => { if (n.id !== 'host') { n.vx += (Math.random() - 0.5) * 18; n.vy += (Math.random() - 0.5) * 18; } });
+            };
+
+            requestAnimationFrame(drawGraph);
+        }
+
+        /* ---------- Security Assistant ---------- */
+        function appendChat(role, text) {
+            const box = document.getElementById('chat-messages');
+            const div = document.createElement('div');
+            div.className = role === 'user'
+                ? 'ml-6 p-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-[12.5px] text-white'
+                : 'mr-3 p-3 rounded-xl bg-white/[0.04] border border-white/10 text-[12.5px] text-slate-200 whitespace-pre-wrap leading-relaxed';
+            div.textContent = text;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function sendQuickPrompt(prompt) {
+            appendChat('user', prompt);
+            const active = state.alerts.filter(a => a.alert_status === 'open' || a.alert_status === 'investigating');
+            const bans = state.soar.filter(s => s.decision === 'ban');
+            const reply =
+                `${active.length} open threats and ${bans.length} blocked sources across ${state.stats.suspicious_logs} flagged events.\n\n` +
+                (active.slice(0, 4).map(a => `• ${humanizeRule(a.rule_name)} from ${a.entity_value} (${a.hit_count} events)`).join('\n') || 'All clear — no open threats.');
+            appendChat('ai', reply);
+        }
+
+        /* ---------- Navigation & Controls ---------- */
+        function switchView(view) {
+            currentView = view;
+            ['overview', 'alerts', 'soar', 'graph'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+            });
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === view);
+            });
+            const titles = { overview: 'Overview', alerts: 'Alerts', soar: 'Containment', graph: 'Network Map' };
+            document.getElementById('page-title').textContent = titles[view] || 'Overview';
+            if (view === 'graph') resizeGraphCanvas();
+        }
+
+        document.querySelectorAll('.nav-item').forEach(btn => {
+            btn.addEventListener('click', () => switchView(btn.dataset.view));
+        });
+
+        document.getElementById('global-filter').addEventListener('input', e => {
+            filterQuery = e.target.value.trim().toLowerCase();
+            renderAll();
+        });
+
+        document.getElementById('btn-refresh').onclick = () => refreshAll();
+        document.getElementById('btn-ai-toggle').onclick = () => {
+            document.getElementById('chat-panel').classList.toggle('hidden');
+        };
+        document.getElementById('btn-chat-clear').onclick = () => {
+            document.getElementById('chat-messages').innerHTML = '';
+        };
+        document.getElementById('chat-form').onsubmit = e => {
+            e.preventDefault();
+            const inp = document.getElementById('chat-input');
+            if (!inp.value.trim()) return;
+            sendQuickPrompt(inp.value.trim());
+            inp.value = '';
+        };
+
+        initCharts();
+        initGraph();
+        refreshAll();
+        setInterval(refreshAll, 750);
+    </script>
+</body>
+
+</html>
