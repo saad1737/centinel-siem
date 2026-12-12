@@ -21,10 +21,12 @@
 #define MAX_FILE_NAME_LEN 128
 #define MAX_RAW_LOG_LEN 1024
 #define MAX_AGE_SEC 5
+#define DEFAULT_KEYWORDS_PATH "keywords.txt"
 
 typedef struct {
     int port;
     size_t batch_threshold;
+    const char* keywords_path;
 } EngineConfig; // for command line parsing
 
 typedef struct {
@@ -50,8 +52,8 @@ typedef enum{
     FLAG_WEB_ATTACK = 1 << 1,   //self explanatory
     FLAG_SUDO_ABUSE = 1 << 2,   //priviledge escalation attempts and other sudo abuse like rm rf etc
     FLAG_GENERIC    = 1 << 3    //others that we might not define rn
-
-}
+    FLAG_KEYWORD_HIT = 1 << 4
+}LogFlag;
 
 // for log_parser.c
 int parse_ndjson_line(const char* line, time_t ingestion_time, LogRecord* out_record);
