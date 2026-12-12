@@ -2,7 +2,7 @@
 
 static EngineConfig config = {
     .port = ENGINE_DEFAULT_PORT,
-    .batch_threshold = DEFAULT_BATCH_THRESHOLD
+    .batch_threshold = DEFAULT_BATCH_THRESHOLD,
     .keywords_path = DEFAULT_KEYWORDS_PATH      //location of keywords file
 };
 
@@ -73,6 +73,7 @@ int main(int argc, char** argv) {
     static struct option long_options[] = {
         {"port", 1, 0, 'p'},
         {"batch", 1, 0, 'b'},
+        {"keywords", 1, 0, 'k'},
         {"help", 0, 0, 'h'},
         {0, 0, 0, 0}
     };
@@ -81,7 +82,7 @@ int main(int argc, char** argv) {
     char end;
     char* endptr = &end;
     *endptr = '\0';
-    while ((opt = getopt_long(argc, argv, "p:b:h", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "p:b:k:h:", long_options, NULL)) != -1) {
         switch (opt) {
             case 'p': {
                 if (!optarg || optarg[0] == '\0' || optarg[0] == '-') {
@@ -121,6 +122,16 @@ int main(int argc, char** argv) {
                 }
                 break;
             }
+
+            //for keywords
+            case 'k': {
+                if (!optarg || optarg[0] == '\0' || optarg[0] == '-') {
+                    fprintf(stderr, "Error: Invalid keywords file path\n");
+                    return EXIT_FAILURE;
+                }
+                config.keywords_path = optarg;
+                break;
+            }
             case 'h': 
                 print_usage(argv[0]);
                 return EXIT_SUCCESS;
@@ -132,6 +143,11 @@ int main(int argc, char** argv) {
 
     // initialize the worker_batch
     batch_init(&worker_batch, config.batch_threshold);
+
+    // load keywords hash table & compile PCRE2 JIT rules before forking/sandboxing
+    if (flag_engine_init(config.keywords_path) != 0) {
+        return EXIT_FAILURE;
+    }
     
     // insert all endpoints with their handlers
     insert_route(GET, "/health", get_health_handler);
@@ -141,5 +157,7 @@ int main(int argc, char** argv) {
     insert_route(GET, "/", serve_index_handler);
 
     tzset(); // ensures workers keep the local timezone when formatting timestamps inside the chrool jail
-    return cweb_run_server(config.port, NULL, 0);
+    int ret = cweb_run_server(config.port, NULL, 0);
+    flag_engine_destroy();
+    return ret;
 }

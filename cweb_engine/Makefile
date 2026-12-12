@@ -1,13 +1,20 @@
-CC = gcc
-CFLAGS = -Wall -Wextra -std=gnu99 -O2 -D_GNU_SOURCE
-LDFLAGS = -lcweb -lsodium -ljwt -lpq
-SRCS = $(wildcard *.c)
-APP_NAME = centinel-engine
+CC      = gcc
+CFLAGS  = -Wall -Wextra -std=gnu99 -O2 -D_GNU_SOURCE -g
+LDFLAGS = -lcweb -lsodium -ljwt -lpq -lpcre2-8 -Wl,-z,now
 
-all: 
-	$(CC) $(CFLAGS) $(SRCS) -o $(APP_NAME) $(LDFLAGS)
+TARGET  = centinel-engine
+SRCS    = $(wildcard *.c)
+OBJS    = $(SRCS:.c=.o)
+
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CC) $(CFLAGS) $(OBJS) -o $@ $(LDFLAGS)
+
+%.o: %.c engine.h
+	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -rf $(APP_NAME)
+	rm -f $(OBJS) $(TARGET)
 
 .PHONY: all clean

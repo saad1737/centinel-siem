@@ -1,0 +1,10 @@
+# One keyword per line (case-insensitive, alphanumeric/underscore/hyphen)
+# Lines starting with # are ignored
+
+sudoers
+passwd
+shadow
+sqlmap
+nikto
+hydra
+unauthorized
