@@ -155,3 +155,181 @@ static bool kw_table_scan(const char* raw_log) {
     }
     return false;
 }
+
+typedef struct {
+    const char* name;
+    const char* service_filter; // NULL = match any service. For a specific daemon
+    const char* keyword_hint;   // NULL = always run regex; else fast strcasestr pre-check
+    const char* pattern;        // PCRE2 pattern. The regex
+    LogFlag flag;               // indicates if pattern is hit
+    pcre2_code* compiled;
+    bool jit_enabled;
+} FlagRule;
+
+static FlagRule rules[] = {
+    // 1. SSH Brute Force / Invalid Auth
+    {
+        .name = "ssh_failed_password",
+        .service_filter = "ssh",
+        .keyword_hint = "failed password",
+        .pattern = "failed password for (?:invalid user )?\\S+ from [0-9a-f.:]+",
+        .flag = FLAG_SSH_BF
+    },
+    {
+        .name = "ssh_invalid_user",
+        .service_filter = "ssh",
+        .keyword_hint = "invalid user",
+        .pattern = "invalid user \\S+ from [0-9a-f.:]+",
+        .flag = FLAG_SSH_BF
+    },
+
+    // 2. Web Attacks (SQLi, Path Traversal, XSS)
+    {
+        .name = "web_sqli",
+        .service_filter = NULL,
+        .keyword_hint = NULL,
+        .pattern = "(?:union\\s+select|or\\s+1=1|drop\\s+table|benchmark\\(|sleep\\()",
+        .flag = FLAG_WEB_ATTACK
+    },
+    {
+        .name = "web_traversal_xss",
+        .service_filter = NULL,
+        .keyword_hint = NULL,
+        .pattern = "(?:\\.\\./|%2e%2e%2f|/etc/passwd|<script|javascript:)",
+        .flag = FLAG_WEB_ATTACK
+    },
+
+    // 3. Sudo / Privilege Escalation Abuse
+    {
+        .name = "sudo_auth_fail",
+        .service_filter = "sudo",
+        .keyword_hint = "sudo",
+        .pattern = "(?:authentication failure|not in sudoers|incorrect password attempts)",
+        .flag = FLAG_SUDO_ABUSE
+    },
+    {
+        .name = "sudo_dangerous_cmd",
+        .service_filter = "sudo",
+        .keyword_hint = "command=",
+        .pattern = "command=.*(?:/bin/(?:ba)?sh|chmod\\s+777|chown|useradd|passwd)",
+        .flag = FLAG_SUDO_ABUSE
+    }
+};
+
+static const size_t NUM_RULES = sizeof(rules) / sizeof(rules[0]);
+static pcre2_match_data* shared_match_data = NULL;
+
+//checks if keywords are present, binds it, coverts text pattern int JIT executable code
+
+int flag_engine_init(const char* keywords_path) {
+    if (kw_table_load(keywords_path) != 0) {
+        fprintf(stderr, "[FlagEngine] Failed to load keywords\n");
+        flag_engine_destroy();
+        return -1;
+    }
+
+    shared_match_data = pcre2_match_data_create(1, NULL);
+    if (!shared_match_data) {
+        fprintf(stderr, "[FlagEngine] Failed to allocate PCRE2 match_data\n");
+        flag_engine_destroy();
+        return -1;
+    }
+
+    int jit_count = 0;
+    for (size_t i = 0; i < NUM_RULES; i++) {
+        int errnum = 0;
+        PCRE2_SIZE erroffset = 0;
+        uint32_t opts = PCRE2_CASELESS | PCRE2_NO_AUTO_CAPTURE;
+
+        rules[i].compiled = pcre2_compile(
+            (PCRE2_SPTR)rules[i].pattern,
+            PCRE2_ZERO_TERMINATED,
+            opts,
+            &errnum,
+            &erroffset,
+            NULL
+        );
+
+        if (!rules[i].compiled) {
+            PCRE2_UCHAR errbuf[256];
+            pcre2_get_error_message(errnum, errbuf, sizeof(errbuf));
+            fprintf(stderr, "[FlagEngine] Compile error in '%s' at offset %zu: %s\n",
+                    rules[i].name, erroffset, errbuf);
+            flag_engine_destroy();
+            return -1;
+        }
+
+        if (pcre2_jit_compile(rules[i].compiled, PCRE2_JIT_COMPLETE) == 0) {
+            rules[i].jit_enabled = true;
+            jit_count++;
+        } else {
+            rules[i].jit_enabled = false;
+        }
+    }
+
+    printf("[FlagEngine] Compiled %zu PCRE2 rules (%d JIT-accelerated)\n",
+           NUM_RULES, jit_count);
+    return 0;
+}
+
+uint32_t flag_evaluate_record(const LogRecord* rec) {
+    if (!rec || rec->raw_log[0] == '\0') {
+        return FLAG_NONE;
+    }
+
+    // Stage 1: O(L) Hash Table Keyword Scan
+    if (kw_table_scan(rec->raw_log)) {
+        return FLAG_KEYWORD_HIT;
+    }
+
+    // Stage 2: PCRE2 JIT Regex Pattern Matching
+    size_t log_len = strlen(rec->raw_log);
+    PCRE2_SPTR subject = (PCRE2_SPTR)rec->raw_log;
+
+    for (size_t i = 0; i < NUM_RULES; i++) {
+        const FlagRule* r = &rules[i];
+
+        if (r->service_filter && rec->service_name[0] != '\0') {
+            if (strcasestr(rec->service_name, r->service_filter) == NULL) {
+                continue;
+            }
+        }
+
+        if (r->keyword_hint && strcasestr(rec->raw_log, r->keyword_hint) == NULL) {
+            continue;
+        }
+
+        int rc;
+        if (r->jit_enabled) {
+            rc = pcre2_jit_match(r->compiled, subject, log_len, 0, 0,
+                                 shared_match_data, NULL);
+        } else {
+            rc = pcre2_match(r->compiled, subject, log_len, 0, 0,
+                             shared_match_data, NULL);
+        }
+
+        if (rc >= 0) {
+            return r->flag;
+        }
+    }
+
+    return FLAG_NONE;
+}
+
+//should be self explanatory
+
+void flag_engine_destroy(void) {
+    kw_table_destroy();
+
+    for (size_t i = 0; i < NUM_RULES; i++) {
+        if (rules[i].compiled) {
+            pcre2_code_free(rules[i].compiled);
+            rules[i].compiled = NULL;
+            rules[i].jit_enabled = false;
+        }
+    }
+    if (shared_match_data) {
+        pcre2_match_data_free(shared_match_data);
+        shared_match_data = NULL;
+    }
+}
