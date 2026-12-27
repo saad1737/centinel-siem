@@ -3,3 +3,4 @@ log_datasets
 /log_follower/centinel_log_fol
 /cweb_engine/centinel-engine
 /bridge/centinel-bridge
+*.o

@@ -51,7 +51,7 @@ typedef enum{
     FLAG_SSH_BF = 1 << 0,       //brute force of ssh
     FLAG_WEB_ATTACK = 1 << 1,   //self explanatory
     FLAG_SUDO_ABUSE = 1 << 2,   //priviledge escalation attempts and other sudo abuse like rm rf etc
-    FLAG_GENERIC    = 1 << 3    //others that we might not define rn
+    FLAG_GENERIC    = 1 << 3,    //others that we might not define rn
     FLAG_KEYWORD_HIT = 1 << 4
 }LogFlag;
 
@@ -72,7 +72,7 @@ void batch_check_age(LogBatch* b, time_t now);
 
 //for flag_engine.c
 int flag_engine_init(const char* keywords_path);
-uint32_t flag_evaluate record(const LogRecord* rec);
+uint32_t flag_evaluate_record(const LogRecord* rec);
 void flag_engine_destroy();
 
 // for serve_ui.c

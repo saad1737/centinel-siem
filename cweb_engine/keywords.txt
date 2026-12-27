@@ -8,3 +8,4 @@ sqlmap
 nikto
 hydra
 unauthorized
+EOF
