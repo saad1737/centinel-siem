@@ -317,15 +317,28 @@
             </nav>
         </div>
 
-        <!-- Clean Status Footer -->
-        <div class="glass rounded-2xl p-3.5">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <span id="status-dot" class="live-dot"></span>
-                    <span id="status-label" class="text-[12.5px] font-medium text-white">Live Monitoring</span>
+        <!-- Operator Session + Status Footer -->
+        <div class="space-y-2.5">
+            <div class="glass rounded-2xl p-3 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div id="auth-username" class="text-[12.5px] font-semibold text-white truncate">Operator</div>
+                    <div id="auth-role" class="text-[10.5px] uppercase tracking-wider text-sky-300">analyst</div>
                 </div>
+                <button id="btn-logout" type="button"
+                    class="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-rose-500/20 border border-white/10 hover:border-rose-400/40 text-[11px] font-medium text-slate-300 hover:text-rose-200 transition shrink-0">
+                    Sign out
+                </button>
             </div>
-            <p id="status-sub" class="text-[11px] text-slate-400 mt-1.5">Receiving real-time telemetry</p>
+
+            <div class="glass rounded-2xl p-3.5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <span id="status-dot" class="live-dot"></span>
+                        <span id="status-label" class="text-[12.5px] font-medium text-white">Live Monitoring</span>
+                    </div>
+                </div>
+                <p id="status-sub" class="text-[11px] text-slate-400 mt-1.5">Receiving real-time telemetry</p>
+            </div>
         </div>
     </aside>
 
@@ -745,7 +758,56 @@
     </div>
 
     <script>
-        const API_BASE = 'http://127.0.0.1:8766';
+        /* ---------- Session & Auth Guard ---------- */
+        function parseJwtPayload(token) {
+            try {
+                const parts = token.split('.');
+                if (parts.length !== 3) return null;
+                const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+                return JSON.parse(atob(padded));
+            } catch {
+                return null;
+            }
+        }
+
+        function clearSessionAndRedirect(reason) {
+            localStorage.removeItem('centinel_token');
+            localStorage.removeItem('centinel_user');
+            const suffix = reason ? `?${reason}=1` : '';
+            window.location.replace(`/login${suffix}`);
+        }
+
+        const authToken = localStorage.getItem('centinel_token');
+        const jwtPayload = authToken ? parseJwtPayload(authToken) : null;
+        if (!authToken || !jwtPayload || (jwtPayload.exp && jwtPayload.exp * 1000 <= Date.now())) {
+            clearSessionAndRedirect('');
+        }
+
+        function getAuthHeaders() {
+            return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+        }
+
+        (() => {
+            let storedUser = null;
+            try {
+                storedUser = JSON.parse(localStorage.getItem('centinel_user') || 'null');
+            } catch {
+                storedUser = null;
+            }
+            const displayUser = (storedUser && storedUser.username) || (jwtPayload && jwtPayload.username) || 'Operator';
+            const displayRole = (storedUser && storedUser.role) || (jwtPayload && jwtPayload.role) || 'analyst';
+            const userEl = document.getElementById('auth-username');
+            const roleEl = document.getElementById('auth-role');
+            if (userEl) userEl.textContent = displayUser;
+            if (roleEl) roleEl.textContent = displayRole;
+            const logoutBtn = document.getElementById('btn-logout');
+            if (logoutBtn) {
+                logoutBtn.addEventListener('click', () => clearSessionAndRedirect('logged_out'));
+            }
+        })();
+
+        const API_BASE = window.location.origin;
 
         const MOCK_DATA = {
             stats: { suspicious_logs: 142, active_alerts: 4, active_bans: 2, active_locks: 1 },
@@ -1040,11 +1102,12 @@
 
         /* ---------- API ---------- */
         async function refreshAll() {
+            const headers = getAuthHeaders();
             try {
                 const [stats, alerts, soar] = await Promise.all([
-                    fetch(`${API_BASE}/api/stats`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-                    fetch(`${API_BASE}/api/alerts`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-                    fetch(`${API_BASE}/api/soar`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_BASE}/api/stats`, { headers }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_BASE}/api/alerts`, { headers }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_BASE}/api/soar`, { headers }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
                 ]);
                 state = { stats, alerts, soar };
                 isPreviewMode = false;
@@ -1055,6 +1118,17 @@
                 if (!isPreviewMode) {
                     state = structuredClone(MOCK_DATA);
                     isPreviewMode = true;
+                }
+                try {
+                    const healthRes = await fetch('/health');
+                    if (healthRes.ok) {
+                        document.getElementById('status-label').textContent = 'Engine Online';
+                        document.getElementById('status-sub').textContent = 'Health OK · Demo telemetry';
+                        document.getElementById('status-dot').classList.remove('demo');
+                    } else {
+                        throw new Error();
+                    }
+                } catch {
                     document.getElementById('status-label').textContent = 'Demo Mode';
                     document.getElementById('status-sub').textContent = 'Showing sample telemetry';
                     document.getElementById('status-dot').classList.add('demo');
@@ -1073,7 +1147,10 @@
                 updateCharts();
                 return;
             }
-            await fetch(`${API_BASE}/api/alerts/${alertId}/status?s=${encodeURIComponent(status)}`, { method: 'POST' });
+            await fetch(`${API_BASE}/api/alerts/${alertId}/status?s=${encodeURIComponent(status)}`, {
+                method: 'POST',
+                headers: getAuthHeaders()
+            });
             refreshAll();
         }
 

@@ -22,11 +22,14 @@
 #define MAX_RAW_LOG_LEN 1024
 #define MAX_AGE_SEC 5
 #define DEFAULT_KEYWORDS_PATH "keywords.txt"
+#define DEFAULT_DB_CONNS_PER_CORE 4
 
 typedef struct {
     int port;
     size_t batch_threshold;
     const char* keywords_path;
+    const char* db_url;
+    int db_conns;
 } EngineConfig; // for command line parsing
 
 typedef struct {
@@ -77,5 +80,7 @@ void flag_engine_destroy();
 
 // for serve_ui.c
 HandlerState serve_index_handler(CwebContext* ctx);
+HandlerState serve_login_handler(CwebContext* ctx);
+HandlerState serve_register_handler(CwebContext* ctx);
 
 #endif

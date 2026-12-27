@@ -149,3 +149,117 @@ Press **`Ctrl+C`** in reverse startup order:
   -P <pause_seconds> \
   -d <total_duration_seconds>
 ```
+
+---
+
+## Auth & Registration Testing (Test DB + Manual + k6 Load Tests)
+
+Tests `GET /`, `GET /login`, `GET /register`, `POST /register`, `POST /login`, and `GET /health` against a minimal PostgreSQL test database containing only `centinel.users` ([09_users.sql](file:///home/nigger/System%20Programming/sentinel_siem/db/01_tables/09_users.sql)).
+
+### 1. Set Up Minimal Test Database (`centinel.users` Only)
+
+Create a standalone test database and apply only the schema init and `09_users.sql`:
+
+```bash
+cd "/home/nigger/System Programming/sentinel_siem"
+
+# Create the test database (adjust -U / host / port for your local PostgreSQL setup)
+createdb -U postgres centinel_test
+
+# Create schema 'centinel' and table 'centinel.users'
+psql -U postgres -d centinel_test -v ON_ERROR_STOP=1 \
+  -f db/00_init/01_schema_and_extensions.sql \
+  -f db/01_tables/09_users.sql
+
+# Verify table definition
+psql -U postgres -d centinel_test -c "\d centinel.users"
+```
+
+### 2. Rebuild & Start `centinel-engine` Connected to the Test Database
+
+> **Important:** Start `centinel-engine` from `sentinel_siem/cweb_engine/` so `keywords.txt` and `frontend/*.html` resolve inside the worker `chroot(".")` jail.
+
+```bash
+cd "/home/nigger/System Programming/sentinel_siem/cweb_engine"
+make clean && make
+
+# Replace credentials/host if needed (also supports CENTINEL_DB_URL env var)
+sudo ./centinel-engine \
+  -p 8765 \
+  -d "postgres://postgres:postgres@127.0.0.1:5432/centinel_test" \
+  -c 4
+```
+
+### 3. Manual Browser & `curl` Sanity Checks
+
+Open in your browser:
+- Register: `http://127.0.0.1:8765/register`
+- Sign in: `http://127.0.0.1:8765/login`
+- Dashboard: `http://127.0.0.1:8765/` *(redirects to `/login` when unauthenticated; shows operator username/role + Sign out once logged in)*
+
+Or verify via `curl`:
+
+```bash
+# 1. Health check -> 200 {"status":"ok"}
+curl -i http://127.0.0.1:8765/health
+
+# 2. Register a new analyst account -> 201 Created
+curl -i -X POST http://127.0.0.1:8765/register \
+  -H "Content-Type: application/json" \
+  -d '{"username":"analyst1","password":"StrongPassword123!"}'
+
+# 3. Duplicate username -> 409 Conflict
+curl -i -X POST http://127.0.0.1:8765/register \
+  -H "Content-Type: application/json" \
+  -d '{"username":"analyst1","password":"StrongPassword123!"}'
+
+# 4. Login with valid credentials -> 200 OK (returns JWT + user_id + username + role)
+curl -i -X POST http://127.0.0.1:8765/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"analyst1","password":"StrongPassword123!"}'
+
+# 5. Login with wrong password -> 401 Unauthorized
+curl -i -X POST http://127.0.0.1:8765/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"analyst1","password":"WrongPassword!"}'
+
+# 6. (Optional) Test disabled user guard -> 403 Forbidden
+psql -U postgres -d centinel_test -c "UPDATE centinel.users SET is_active = false WHERE username = 'analyst1';"
+curl -i -X POST http://127.0.0.1:8765/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"analyst1","password":"StrongPassword123!"}'
+psql -U postgres -d centinel_test -c "UPDATE centinel.users SET is_active = true WHERE username = 'analyst1';"
+```
+
+### 4. Run k6 Load Tests (`test/auth_load_test.js`)
+
+The k6 suite tests concurrent registration + immediate login with JWT claim decoding, pre-seeded login load, duplicate `409` / invalid `401` / malformed `400` negative cases, and live UI/health responsiveness:
+
+```bash
+cd "/home/nigger/System Programming/sentinel_siem"
+
+# A. Fast smoke check (~10-15s, verifies all happy + negative paths)
+PROFILE=smoke k6 run test/auth_load_test.js
+
+# B. Standard multi-scenario load test (~1m 20s, default profile)
+k6 run test/auth_load_test.js
+
+# C. High-concurrency stress test (probes Argon2id CPU + DB pool queueing)
+PROFILE=stress k6 run test/auth_load_test.js
+
+# D. 5-minute soak test (checks stability / memory / DB pool drift)
+PROFILE=soak k6 run test/auth_load_test.js
+
+# Custom target URL / preload size override example
+BASE_URL=http://127.0.0.1:8765 PROFILE=load PRELOAD_USERS=50 k6 run test/auth_load_test.js
+```
+
+### 5. Inspect & Clean Up Generated k6 Test Users
+
+```bash
+# Check how many k6 users were created
+psql -U postgres -d centinel_test -c "SELECT role, count(*) FROM centinel.users GROUP BY role;"
+
+# Clean up k6 users between runs (keeps manually created users intact)
+psql -U postgres -d centinel_test -c "DELETE FROM centinel.users WHERE username LIKE 'k6_%';"
+```

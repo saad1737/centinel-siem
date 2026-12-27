@@ -58,8 +58,9 @@
         }
         input:focus { border-color: #38bdf8; outline: 3px solid #38bdf820; }
         button { cursor: pointer; font-weight: 700; }
-        button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 4px; }
-        button:hover { filter: brightness(1.12); }
+        button:focus-visible, a:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 4px; border-radius: 6px; }
+        button:hover:not(:disabled) { filter: brightness(1.12); }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
         #submitButton {
             width: 100%;
             margin-top: 6px;
@@ -69,8 +70,16 @@
             background: linear-gradient(110deg, #38bdf8, #2dd4bf);
         }
         footer, p { text-align: center; color: #a5b7d2; font-size: 13px; margin: 20px 0 0; }
-        p:empty, [hidden] { display: none; }
-        #switchMode { background: transparent; padding: 4px; color: #38bdf8; }
+        p:empty { display: none; }
+        p[data-state="error"] { color: #fda4af; }
+        p[data-state="success"] { color: #5eead4; }
+        footer a {
+            color: #38bdf8;
+            font-weight: 700;
+            text-decoration: none;
+            margin-left: 4px;
+        }
+        footer a:hover { text-decoration: underline; }
     </style>
 </head>
 <body>
@@ -82,110 +91,134 @@
             <div><strong>Centinel</strong><small>Security Operations</small></div>
         </header>
         <h1>Sign in</h1>
-        <form method="post">
+        <form id="loginForm" action="/login" method="post">
             <label>Username
-                <input name="username" autocomplete="username" required pattern=".*\S.*" title="Enter a username that contains more than spaces.">
+                <input name="username" autocomplete="username" maxlength="64" required pattern=".*\S.*" title="Enter a username that contains more than spaces.">
             </label>
             <label>Password
                 <input name="password" type="password" autocomplete="current-password" required>
             </label>
-            <label hidden>Confirm password
-                <input name="confirmPassword" type="password" autocomplete="new-password" disabled required>
-            </label>
             <button id="submitButton" type="submit">Sign in</button>
-            <p role="status"></p>
+            <p id="statusMessage" role="status" aria-live="polite"></p>
         </form>
         <footer>
             <span>New to Centinel?</span>
-            <button id="switchMode" type="button">Register</button>
-            <small>Demo accounts are saved only in this browser. Use a test password.</small>
+            <a href="/register">Register</a>
         </footer>
     </main>
     <script>
-        const form = document.querySelector('form');
-        const { username, password, confirmPassword } = form.elements;
-        const switchMode = document.querySelector('#switchMode');
-        const statusMessage = document.querySelector('[role="status"]');
+        (() => {
+            const form = document.getElementById('loginForm');
+            const { username, password } = form.elements;
+            const submitButton = document.getElementById('submitButton');
+            const statusMessage = document.getElementById('statusMessage');
 
-        function setMode(registering) {
-            const title = registering ? 'Create account' : 'Sign in';
-            document.title = 'Centinel — ' + title;
-            document.querySelector('h1').textContent = title;
-            document.querySelector('#submitButton').textContent = title;
-            document.querySelector('footer span').textContent = registering
-                ? 'Already have an account?' : 'New to Centinel?';
-            switchMode.textContent = registering ? 'Sign in' : 'Register';
-            password.autocomplete = registering ? 'new-password' : 'current-password';
-            confirmPassword.disabled = confirmPassword.parentElement.hidden = !registering;
-            password.value = confirmPassword.value = '';
-            confirmPassword.setCustomValidity('');
-            statusMessage.textContent = '';
-            username.focus();
-        }
-
-        switchMode.onclick = () => setMode(confirmPassword.disabled);
-
-        form.oninput = () => {
-            statusMessage.textContent = '';
-            const mismatch = !confirmPassword.disabled && password.value !== confirmPassword.value;
-            confirmPassword.setCustomValidity(mismatch ? 'Passwords do not match.' : '');
-        };
-
-        async function passwordHash(value, salt) {
-            const key = await crypto.subtle.importKey(
-                'raw', new TextEncoder().encode(value), 'PBKDF2', false, ['deriveBits']
-            );
-            const bits = await crypto.subtle.deriveBits({
-                name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt
-            }, key, 256);
-            return btoa(String.fromCharCode(...new Uint8Array(bits)));
-        }
-
-        function setBusy(busy) {
-            document.querySelector('#submitButton').disabled = busy;
-            switchMode.disabled = busy;
-            for (const field of [username, password, confirmPassword]) field.readOnly = busy;
-        }
-
-        form.onsubmit = async event => {
-            event.preventDefault();
-            const submit = document.querySelector('#submitButton');
-            if (submit.disabled) return;
-            if (!crypto.subtle) {
-                statusMessage.textContent = 'Open this page on localhost or HTTPS to use demo accounts.';
-                return;
-            }
-
-            const registering = !confirmPassword.disabled;
-            const key = 'centinel.demo.v1.' + username.value.trim();
-            setBusy(true);
-            try {
-                if (registering) {
-                    const salt = crypto.getRandomValues(new Uint8Array(16));
-                    const hash = await passwordHash(password.value, salt);
-                    if (localStorage.getItem(key) !== null) {
-                        statusMessage.textContent = 'That username already exists. Sign in or choose another.';
-                        return;
-                    }
-                    localStorage.setItem(key, JSON.stringify({ salt: Array.from(salt), hash }));
-                    setMode(false);
-                    statusMessage.textContent = 'Account created. Sign in with your password.';
-                    password.focus();
+            function setStatus(message, state = '') {
+                statusMessage.textContent = message;
+                if (state) {
+                    statusMessage.dataset.state = state;
                 } else {
-                    const account = JSON.parse(localStorage.getItem(key));
-                    if (!account || account.hash !== await passwordHash(password.value, new Uint8Array(account.salt))) {
-                        statusMessage.textContent = 'Incorrect username or password.';
+                    delete statusMessage.dataset.state;
+                }
+            }
+
+            function setBusy(busy) {
+                submitButton.disabled = busy;
+                submitButton.textContent = busy ? 'Signing in...' : 'Sign in';
+                username.readOnly = busy;
+                password.readOnly = busy;
+            }
+
+            async function extractMessage(response, fallback) {
+                const text = (await response.text()).trim();
+                if (!text) return fallback;
+                try {
+                    const parsed = JSON.parse(text);
+                    return parsed.error || parsed.message || fallback;
+                } catch {
+                    return text;
+                }
+            }
+
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('registered') === '1') {
+                setStatus('Account created. Sign in with your credentials.', 'success');
+                const registeredUser = params.get('username');
+                if (registeredUser) {
+                    username.value = registeredUser;
+                    password.focus();
+                }
+            } else if (params.get('logged_out') === '1') {
+                setStatus('You have been signed out.', 'success');
+            }
+
+            form.addEventListener('input', () => {
+                if (statusMessage.dataset.state === 'error') {
+                    setStatus('');
+                }
+            });
+
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (submitButton.disabled) return;
+
+                const cleanUsername = username.value.trim();
+                const rawPassword = password.value;
+
+                if (!cleanUsername) {
+                    setStatus('Enter a valid username.', 'error');
+                    username.focus();
+                    return;
+                }
+                if (!rawPassword) {
+                    setStatus('Enter your password.', 'error');
+                    password.focus();
+                    return;
+                }
+
+                setBusy(true);
+                setStatus('');
+
+                try {
+                    const response = await fetch('/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            username: cleanUsername,
+                            password: rawPassword
+                        })
+                    });
+
+                    if (!response.ok) {
+                        const message = await extractMessage(response, 'Incorrect username or password.');
+                        setStatus(message, 'error');
+                        password.value = '';
+                        password.focus();
                         return;
                     }
+
+                    const data = await response.json();
+                    if (!data || !data.token) {
+                        setStatus('Unexpected response from authentication server.', 'error');
+                        return;
+                    }
+
+                    localStorage.setItem('centinel_token', data.token);
+                    localStorage.setItem('centinel_user', JSON.stringify({
+                        user_id: data.user_id || '',
+                        username: data.username || cleanUsername,
+                        role: data.role || 'analyst'
+                    }));
+
                     password.value = '';
-                    location.assign('index.html');
+                    window.location.assign('/');
+                } catch {
+                    setStatus('Unable to reach the Centinel server. Check your connection.', 'error');
+                } finally {
+                    setBusy(false);
                 }
-            } catch {
-                statusMessage.textContent = 'Unable to access demo accounts. Check browser storage permissions.';
-            } finally {
-                setBusy(false);
-            }
-        };
+            });
+        })();
     </script>
 </body>
 </html>

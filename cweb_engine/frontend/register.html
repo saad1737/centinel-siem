@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Centinel — Create account</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100svh;
+            display: grid;
+            place-items: center;
+            padding: 24px 16px;
+            color-scheme: dark;
+            color: #edf4ff;
+            font: 500 14px/1.5 'Plus Jakarta Sans', system-ui, sans-serif;
+            background:
+                radial-gradient(ellipse 65% 45% at 22% -5%, #0ea5e938, transparent 62%),
+                radial-gradient(ellipse 50% 45% at 85% 15%, #14b8a629, transparent 60%),
+                radial-gradient(ellipse 45% 40% at 55% 105%, #3b82f629, transparent 65%),
+                radial-gradient(#94c5ff1c 1px, transparent 1px) 0 0 / 24px 24px #040914;
+        }
+        main {
+            width: min(100%, 410px);
+            padding: clamp(22px, 6vw, 36px);
+            background: linear-gradient(155deg, #0f1c38df, #070f1ff5);
+            border: 1px solid #7dafff26;
+            border-radius: 24px;
+            box-shadow: inset 0 1px #ffffff0f, 0 18px 40px -18px #000c;
+        }
+        header { display: flex; gap: 12px; align-items: center; }
+        svg {
+            width: 40px;
+            height: 40px;
+            padding: 9px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #38bdf8, #2dd4bf);
+            box-shadow: 0 0 24px #38bdf85c;
+        }
+        strong { font-size: 16px; color: white; }
+        small { display: block; color: #99adcb; }
+        h1 { font-size: 25px; letter-spacing: -.04em; margin: 30px 0 20px; }
+        label { display: block; font-size: 13px; margin-bottom: 18px; }
+        input, button { font: inherit; border: none; }
+        input {
+            display: block;
+            width: 100%;
+            margin-top: 7px;
+            padding: 13px 14px;
+            border-radius: 12px;
+            background: #040914a6;
+            border: 1px solid #7dafff38;
+            color: inherit;
+            font-size: 16px;
+        }
+        input:focus { border-color: #38bdf8; outline: 3px solid #38bdf820; }
+        button { cursor: pointer; font-weight: 700; }
+        button:focus-visible, a:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 4px; border-radius: 6px; }
+        button:hover:not(:disabled) { filter: brightness(1.12); }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        #submitButton {
+            width: 100%;
+            margin-top: 6px;
+            padding: 13px;
+            border-radius: 12px;
+            color: #020617;
+            background: linear-gradient(110deg, #38bdf8, #2dd4bf);
+        }
+        footer, p { text-align: center; color: #a5b7d2; font-size: 13px; margin: 20px 0 0; }
+        p:empty { display: none; }
+        p[data-state="error"] { color: #fda4af; }
+        p[data-state="success"] { color: #5eead4; }
+        footer a {
+            color: #38bdf8;
+            font-weight: 700;
+            text-decoration: none;
+            margin-left: 4px;
+        }
+        footer a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#020617" stroke-width="2.4">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <div><strong>Centinel</strong><small>Security Operations</small></div>
+        </header>
+        <h1>Create account</h1>
+        <form id="registerForm" action="/register" method="post">
+            <label>Username
+                <input name="username" autocomplete="username" maxlength="64" required pattern=".*\S.*" title="Enter a username that contains more than spaces.">
+            </label>
+            <label>Password
+                <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="255" required title="Password must be at least 8 characters.">
+            </label>
+            <label>Confirm password
+                <input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="255" required>
+            </label>
+            <button id="submitButton" type="submit">Create account</button>
+            <p id="statusMessage" role="status" aria-live="polite"></p>
+        </form>
+        <footer>
+            <span>Already have an account?</span>
+            <a href="/login">Sign in</a>
+        </footer>
+    </main>
+    <script>
+        (() => {
+            const form = document.getElementById('registerForm');
+            const { username, password, confirmPassword } = form.elements;
+            const submitButton = document.getElementById('submitButton');
+            const statusMessage = document.getElementById('statusMessage');
+
+            function setStatus(message, state = '') {
+                statusMessage.textContent = message;
+                if (state) {
+                    statusMessage.dataset.state = state;
+                } else {
+                    delete statusMessage.dataset.state;
+                }
+            }
+
+            function setBusy(busy) {
+                submitButton.disabled = busy;
+                submitButton.textContent = busy ? 'Creating account...' : 'Create account';
+                for (const field of [username, password, confirmPassword]) {
+                    field.readOnly = busy;
+                }
+            }
+
+            async function extractMessage(response, fallback) {
+                const text = (await response.text()).trim();
+                if (!text) return fallback;
+                try {
+                    const parsed = JSON.parse(text);
+                    return parsed.error || parsed.message || fallback;
+                } catch {
+                    return text;
+                }
+            }
+
+            function syncPasswordMatch() {
+                const mismatch = confirmPassword.value.length > 0 && password.value !== confirmPassword.value;
+                confirmPassword.setCustomValidity(mismatch ? 'Passwords do not match.' : '');
+            }
+
+            form.addEventListener('input', () => {
+                setStatus('');
+                syncPasswordMatch();
+            });
+
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (submitButton.disabled) return;
+
+                syncPasswordMatch();
+                if (!form.reportValidity()) return;
+
+                const cleanUsername = username.value.trim();
+                const rawPassword = password.value;
+
+                if (!cleanUsername) {
+                    setStatus('Enter a valid username.', 'error');
+                    username.focus();
+                    return;
+                }
+                if (rawPassword.length < 8) {
+                    setStatus('Password must be at least 8 characters.', 'error');
+                    password.focus();
+                    return;
+                }
+                if (rawPassword !== confirmPassword.value) {
+                    setStatus('Passwords do not match.', 'error');
+                    confirmPassword.focus();
+                    return;
+                }
+
+                setBusy(true);
+                setStatus('');
+
+                try {
+                    const response = await fetch('/register', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            username: cleanUsername,
+                            password: rawPassword
+                        })
+                    });
+
+                    if (!response.ok) {
+                        const fallback = response.status === 409
+                            ? 'That username already exists. Choose another or sign in.'
+                            : 'Registration failed. Please check your details.';
+                        const message = await extractMessage(response, fallback);
+                        setStatus(message, 'error');
+                        if (response.status === 409) {
+                            username.focus();
+                            username.select();
+                        }
+                        return;
+                    }
+
+                    password.value = '';
+                    confirmPassword.value = '';
+                    const nextUrl = '/login?registered=1&username=' + encodeURIComponent(cleanUsername);
+                    window.location.assign(nextUrl);
+                } catch {
+                    setStatus('Unable to reach the Centinel server. Check your connection.', 'error');
+                } finally {
+                    setBusy(false);
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
