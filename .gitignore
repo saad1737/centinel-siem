@@ -4,3 +4,4 @@ log_datasets
 /cweb_engine/centinel-engine
 /bridge/centinel-bridge
 *.o
+.DS_Store
