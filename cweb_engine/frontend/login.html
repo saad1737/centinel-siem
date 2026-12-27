@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Centinel — Sign in</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100svh;
+            display: grid;
+            place-items: center;
+            padding: 24px 16px;
+            color-scheme: dark;
+            color: #edf4ff;
+            font: 500 14px/1.5 'Plus Jakarta Sans', system-ui, sans-serif;
+            background:
+                radial-gradient(ellipse 65% 45% at 22% -5%, #0ea5e938, transparent 62%),
+                radial-gradient(ellipse 50% 45% at 85% 15%, #14b8a629, transparent 60%),
+                radial-gradient(ellipse 45% 40% at 55% 105%, #3b82f629, transparent 65%),
+                radial-gradient(#94c5ff1c 1px, transparent 1px) 0 0 / 24px 24px #040914;
+        }
+        main {
+            width: min(100%, 410px);
+            padding: clamp(22px, 6vw, 36px);
+            background: linear-gradient(155deg, #0f1c38df, #070f1ff5);
+            border: 1px solid #7dafff26;
+            border-radius: 24px;
+            box-shadow: inset 0 1px #ffffff0f, 0 18px 40px -18px #000c;
+        }
+        header { display: flex; gap: 12px; align-items: center; }
+        svg {
+            width: 40px;
+            height: 40px;
+            padding: 9px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #38bdf8, #2dd4bf);
+            box-shadow: 0 0 24px #38bdf85c;
+        }
+        strong { font-size: 16px; color: white; }
+        small { display: block; color: #99adcb; }
+        h1 { font-size: 25px; letter-spacing: -.04em; margin: 30px 0 20px; }
+        label { display: block; font-size: 13px; margin-bottom: 18px; }
+        input, button { font: inherit; border: none; }
+        input {
+            display: block;
+            width: 100%;
+            margin-top: 7px;
+            padding: 13px 14px;
+            border-radius: 12px;
+            background: #040914a6;
+            border: 1px solid #7dafff38;
+            color: inherit;
+            font-size: 16px;
+        }
+        input:focus { border-color: #38bdf8; outline: 3px solid #38bdf820; }
+        button { cursor: pointer; font-weight: 700; }
+        button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 4px; }
+        button:hover { filter: brightness(1.12); }
+        #submitButton {
+            width: 100%;
+            margin-top: 6px;
+            padding: 13px;
+            border-radius: 12px;
+            color: #020617;
+            background: linear-gradient(110deg, #38bdf8, #2dd4bf);
+        }
+        footer, p { text-align: center; color: #a5b7d2; font-size: 13px; margin: 20px 0 0; }
+        p:empty, [hidden] { display: none; }
+        #switchMode { background: transparent; padding: 4px; color: #38bdf8; }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#020617" stroke-width="2.4">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <div><strong>Centinel</strong><small>Security Operations</small></div>
+        </header>
+        <h1>Sign in</h1>
+        <form method="post">
+            <label>Username
+                <input name="username" autocomplete="username" required pattern=".*\S.*" title="Enter a username that contains more than spaces.">
+            </label>
+            <label>Password
+                <input name="password" type="password" autocomplete="current-password" required>
+            </label>
+            <label hidden>Confirm password
+                <input name="confirmPassword" type="password" autocomplete="new-password" disabled required>
+            </label>
+            <button id="submitButton" type="submit">Sign in</button>
+            <p role="status"></p>
+        </form>
+        <footer>
+            <span>New to Centinel?</span>
+            <button id="switchMode" type="button">Register</button>
+            <small>Demo accounts are saved only in this browser. Use a test password.</small>
+        </footer>
+    </main>
+    <script>
+        const form = document.querySelector('form');
+        const { username, password, confirmPassword } = form.elements;
+        const switchMode = document.querySelector('#switchMode');
+        const statusMessage = document.querySelector('[role="status"]');
+
+        function setMode(registering) {
+            const title = registering ? 'Create account' : 'Sign in';
+            document.title = 'Centinel — ' + title;
+            document.querySelector('h1').textContent = title;
+            document.querySelector('#submitButton').textContent = title;
+            document.querySelector('footer span').textContent = registering
+                ? 'Already have an account?' : 'New to Centinel?';
+            switchMode.textContent = registering ? 'Sign in' : 'Register';
+            password.autocomplete = registering ? 'new-password' : 'current-password';
+            confirmPassword.disabled = confirmPassword.parentElement.hidden = !registering;
+            password.value = confirmPassword.value = '';
+            confirmPassword.setCustomValidity('');
+            statusMessage.textContent = '';
+            username.focus();
+        }
+
+        switchMode.onclick = () => setMode(confirmPassword.disabled);
+
+        form.oninput = () => {
+            statusMessage.textContent = '';
+            const mismatch = !confirmPassword.disabled && password.value !== confirmPassword.value;
+            confirmPassword.setCustomValidity(mismatch ? 'Passwords do not match.' : '');
+        };
+
+        async function passwordHash(value, salt) {
+            const key = await crypto.subtle.importKey(
+                'raw', new TextEncoder().encode(value), 'PBKDF2', false, ['deriveBits']
+            );
+            const bits = await crypto.subtle.deriveBits({
+                name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt
+            }, key, 256);
+            return btoa(String.fromCharCode(...new Uint8Array(bits)));
+        }
+
+        function setBusy(busy) {
+            document.querySelector('#submitButton').disabled = busy;
+            switchMode.disabled = busy;
+            for (const field of [username, password, confirmPassword]) field.readOnly = busy;
+        }
+
+        form.onsubmit = async event => {
+            event.preventDefault();
+            const submit = document.querySelector('#submitButton');
+            if (submit.disabled) return;
+            if (!crypto.subtle) {
+                statusMessage.textContent = 'Open this page on localhost or HTTPS to use demo accounts.';
+                return;
+            }
+
+            const registering = !confirmPassword.disabled;
+            const key = 'centinel.demo.v1.' + username.value.trim();
+            setBusy(true);
+            try {
+                if (registering) {
+                    const salt = crypto.getRandomValues(new Uint8Array(16));
+                    const hash = await passwordHash(password.value, salt);
+                    if (localStorage.getItem(key) !== null) {
+                        statusMessage.textContent = 'That username already exists. Sign in or choose another.';
+                        return;
+                    }
+                    localStorage.setItem(key, JSON.stringify({ salt: Array.from(salt), hash }));
+                    setMode(false);
+                    statusMessage.textContent = 'Account created. Sign in with your password.';
+                    password.focus();
+                } else {
+                    const account = JSON.parse(localStorage.getItem(key));
+                    if (!account || account.hash !== await passwordHash(password.value, new Uint8Array(account.salt))) {
+                        statusMessage.textContent = 'Incorrect username or password.';
+                        return;
+                    }
+                    password.value = '';
+                    location.assign('index.html');
+                }
+            } catch {
+                statusMessage.textContent = 'Unable to access demo accounts. Check browser storage permissions.';
+            } finally {
+                setBusy(false);
+            }
+        };
+    </script>
+</body>
+</html>
