@@ -228,6 +228,30 @@
         ::-webkit-scrollbar-thumb:hover {
             background: rgba(56, 189, 248, 0.42);
         }
+        .chat-thinking::after {
+            content: "...";
+            display: inline-block;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            .chat-thinking::after { animation: typing-dots 1.2s steps(4, end) infinite; }
+        }
+        @keyframes typing-dots {
+            from { clip-path: inset(0 100% 0 0); }
+            to { clip-path: inset(0 -33.33% 0 0); }
+        }
+        .assistant-answer { overflow-wrap: anywhere; }
+        .assistant-answer > * + * { margin-top: .65rem; }
+        .assistant-answer h4 { color: #7dd3fc; font-weight: 600; font-size: 13px; }
+        .assistant-answer strong { color: #fff; font-weight: 600; }
+        .assistant-answer code { color: #99f6e4; font-size: 12px; }
+        .assistant-answer ul, .assistant-answer ol { padding-left: 1.25rem; list-style: disc; }
+        .assistant-answer ol { list-style: decimal; }
+        .assistant-answer li + li { margin-top: .3rem; }
+        .assistant-answer li::marker { color: #7dd3fc; }
+        .assistant-answer table { width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+        .assistant-answer th, .assistant-answer td { padding: .4rem .5rem; text-align: left; border-bottom: 1px solid #ffffff14; }
+        .assistant-answer th { background: #38bdf814; color: #bae6fd; }
+        .assistant-answer :is(th,td):last-child { text-align: right; }
     </style>
 </head>
 
@@ -704,15 +728,18 @@
 
             <!-- Collapsible AI Assistant Panel (hidden by default for clean overview) -->
             <aside id="chat-panel"
-                class="hidden w-80 shrink-0 border-l border-white/10 bg-[#050c1b]/90 backdrop-blur-xl flex flex-col">
+                class="hidden w-96 max-w-full shrink-0 border-l border-white/10 bg-[#050c1b]/90 backdrop-blur-xl flex flex-col">
                 <div class="h-14 px-5 border-b border-white/10 flex items-center justify-between">
-                    <span class="font-semibold text-[13.5px] text-sky-200">Security Assistant</span>
+                    <span id="assistant-title" class="font-semibold text-[13.5px] text-sky-200">Security Assistant</span>
                     <button id="btn-chat-clear" class="text-[11.5px] text-slate-400 hover:text-white">Clear</button>
                 </div>
 
                 <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3">
+<<<<<<< Updated upstream
                     <p class="text-[12.5px] text-slate-400">Ask for a quick summary of open threats or recent
                         containment actions.</p>
+=======
+>>>>>>> Stashed changes
                     <div class="space-y-2">
                         <button onclick="sendQuickPrompt('Summarize open threats')"
                             class="w-full text-left px-3.5 py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-sky-500/10 hover:border-sky-400/30 text-[12.5px] transition">Summarize
@@ -727,7 +754,7 @@
                 </div>
 
                 <form id="chat-form" class="p-3.5 border-t border-white/10 flex gap-2">
-                    <input id="chat-input" type="text" placeholder="Ask a question..."
+                    <input id="chat-input" maxlength="1000" type="text" placeholder="Ask a question..."
                         class="flex-1 px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/10 text-[12.5px] text-white focus:outline-none focus:border-sky-400/50" />
                     <button type="submit"
                         class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-teal-500 text-slate-950 font-semibold text-[12.5px] hover:opacity-90 transition">Send</button>
@@ -1414,25 +1441,201 @@
         }
 
         /* ---------- Security Assistant ---------- */
+        // Render a small Markdown subset without interpreting model output as HTML.
+        function renderAnswer(container, text) {
+            function inline(node, value) {
+                for (const token of value.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)) {
+                    const bold = token.startsWith('**') && token.endsWith('**') && token.length > 4;
+                    if (bold || (token.startsWith('`') && token.endsWith('`') && token.length > 2)) {
+                        const el = document.createElement(bold ? 'strong' : 'code');
+                        el.textContent = token.slice(bold ? 2 : 1, bold ? -2 : -1);
+                        node.append(el);
+                    } else node.append(token);
+                }
+            }
+            const lines = text.split('\n').map(line => line.trim());
+            const cells = line => line.replace(/^\||\|$/g, '').split('|').map(s => s.trim());
+            let list;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                if (!line) continue;
+                const item = line.match(/^([-*•]|\d+[.)])\s+(.+)/);
+                if (item) {
+                    const kind = /^\d/.test(item[1]) ? 'ol' : 'ul';
+                    if (list?.localName !== kind) {
+                        list = document.createElement(kind);
+                        container.append(list);
+                    }
+                    const li = document.createElement('li');
+                    inline(li, item[2]);
+                    list.append(li);
+                    continue;
+                }
+                list = null;
+                const next = lines[i + 1];
+                if (line.includes('|') && next?.includes('|') &&
+                    cells(next).every(cell => /^:?-{2,}:?$/.test(cell))) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'overflow-x-auto';
+                    const table = document.createElement('table');
+                    function row(values, tag) {
+                        const tr = table.insertRow();
+                        for (const value of values) {
+                            const cell = document.createElement(tag);
+                            inline(cell, value);
+                            tr.append(cell);
+                        }
+                    }
+                    row(cells(line), 'th');
+                    i++;
+                    while (lines[i + 1]?.includes('|')) row(cells(lines[++i]), 'td');
+                    wrap.append(table);
+                    container.append(wrap);
+                    continue;
+                }
+                const heading = line.match(/^#{1,6}\s+(.+)/);
+                const block = document.createElement(heading ? 'h4' : 'p');
+                inline(block, heading ? heading[1] : line);
+                container.append(block);
+            }
+        }
+
         function appendChat(role, text) {
             const box = document.getElementById('chat-messages');
             const div = document.createElement('div');
             div.className = role === 'user'
                 ? 'ml-6 p-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-[12.5px] text-white'
-                : 'mr-3 p-3 rounded-xl bg-white/[0.04] border border-white/10 text-[12.5px] text-slate-200 whitespace-pre-wrap leading-relaxed';
-            div.textContent = text;
+                : 'assistant-answer p-3 rounded-xl bg-white/[0.04] border border-white/10 text-[12.5px] text-slate-200 leading-relaxed';
+            if (role === 'user') div.textContent = text;
+            else renderAnswer(div, text);
             box.appendChild(div);
             box.scrollTop = box.scrollHeight;
         }
 
-        function sendQuickPrompt(prompt) {
+        // Keep recent exchanges in this tab, before substituting local source IPs.
+        const chatHistory = [];
+        let pendingChat = null;
+        let aiPort = null, asking = false;
+        const chatTitle = byId('assistant-title');
+        async function checkAssistant() {
+            chatTitle.textContent = 'Checking assistant…';
+            aiPort = null;
+            if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+                try {
+                    const {port} = await request('ai/status');
+                    if (Number.isInteger(port) && port >= 1024 && port <= 65535) aiPort = port;
+                } catch { /* Engine launched without -a */ }
+            }
+            chatTitle.textContent = aiPort ? 'Centinel AI' : 'Local summary · AI off';
+        }
+
+        function wantsIngestionSummary(prompt) {
+            const question = prompt.toLowerCase().replace(/injestion/g, 'ingestion');
+            return /\b(summari[sz]e|summary|overview|report)\b/.test(question)
+                && /\b(ingestion|ingested|incoming logs?|new logs?)\b/.test(question)
+                && !/\b(last|past|minutes?|hours?|days?|yesterday|history|database|compare|since)\b/.test(question);
+        }
+
+        function ingestionSummary(snapshot) {
+            const {parsed, flagged, categories} = snapshot;
+            const elapsed = (performance.now() - sampledAt) / 1000;
+            const throughput = stats?.run === snapshot.run && elapsed >= 0.25 && elapsed <= 3
+                ? Math.round((parsed - stats.parsed) / elapsed).toLocaleString()
+                : stats?.run === snapshot.run && elapsed < 0.25 ? byId('kpi-rate').textContent : '—';
+            const rate = parsed ? (100 * flagged / parsed).toFixed(1) + '%' : '—';
+            const breakdown = categories.map((count, i) => [labels[i], count])
+                .filter(([, count]) => count > 0).sort((a,b) => b[1] - a[1])
+                .map(([name, count]) => `| ${name} | ${count.toLocaleString()} |`);
+            const summary = `## Log ingestion · since engine start
+| Metric | Value |
+| --- | ---: |
+| Logs processed | ${parsed.toLocaleString()} |
+| Flagged | ${flagged.toLocaleString()} |
+| Unflagged | ${(parsed - flagged).toLocaleString()} |
+| Flag rate | ${rate} |
+| Recent logs/sec | ${throughput} |`;
+            if (!parsed) return summary + '\nNo logs have been processed this session.';
+            if (!flagged) return summary + '\nNo flags were triggered this session.';
+            return summary + '\n## Flag breakdown\n| Category | Matches |\n| --- | ---: |\n' + breakdown.join('\n');
+        }
+
+        async function sendQuickPrompt(prompt) {
+            if (asking) return;
             appendChat('user', prompt);
+<<<<<<< Updated upstream
             const active = state.alerts.filter(a => a.alert_status === 'open' || a.alert_status === 'investigating');
             const bans = state.soar.filter(s => s.decision === 'ban');
             const reply =
                 `${active.length} open threats and ${bans.length} blocked sources across ${state.stats.suspicious_logs} flagged events.\n\n` +
                 (active.slice(0, 4).map(a => `• ${humanizeRule(a.rule_name)} from ${a.entity_value} (${a.hit_count} events)`).join('\n') || 'All clear — no open threats.');
             appendChat('ai', reply);
+=======
+            const summarize = wantsIngestionSummary(prompt);
+            if (!aiPort && !summarize) return localSummary(prompt);
+            asking = true;
+            const button = byId('chat-form').querySelector('button');
+            button.disabled = true;
+            const box = byId('chat-messages');
+            const thinking = document.createElement('div');
+            thinking.className = 'chat-thinking px-3 py-1 font-mono text-xs text-sky-300';
+            thinking.setAttribute('role', 'status');
+            thinking.textContent = 'Thinking';
+            box.append(thinking);
+            box.scrollTop = box.scrollHeight;
+            const controller = new AbortController();
+            pendingChat = controller;
+            const timer = setTimeout(() => controller.abort(), 75000);
+            try {
+                if (summarize) {
+                    const snapshot = await request('stats');
+                    if (pendingChat !== controller) return;
+                    const answer = ingestionSummary(snapshot);
+                    chatHistory.push({question: prompt, answer});
+                    if (chatHistory.length > 3) chatHistory.shift();
+                    return appendChat('ai', answer);
+                }
+                const history = chatHistory.slice();
+                const encode = () => JSON.stringify({question: prompt, history});
+                while (history.length && new TextEncoder().encode(encode()).length > 16384) history.shift();
+                const response = await fetch('http://127.0.0.1:' + aiPort + '/api/chat', {
+                    method: 'POST', signal: controller.signal, redirect: 'error',
+                    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+                    body: encode()
+                });
+                if (response.status === 401) return clearSessionAndRedirect('expired');
+                const result = await response.json();
+                if (pendingChat !== controller) return;
+                if (!response.ok) return appendChat('ai', result.error || 'Assistant unavailable.');
+                const answer = result.answer.replace(/\bsource-[1-5]\b/g, id => result.sources?.[id] || id);
+                chatHistory.push({question: prompt, answer: result.answer.slice(0, 2000)});
+                if (chatHistory.length > 3) chatHistory.shift();
+                appendChat('ai', answer);
+            } catch {
+                if (pendingChat !== controller) return;
+                if (summarize) return appendChat('ai', 'Live counters are unavailable. Please retry when the engine is online.');
+                appendChat('ai', 'Assistant unreachable. Check the engine and reopen this panel.');
+            } finally {
+                thinking.remove();
+                clearTimeout(timer);
+                pendingChat = null;
+                asking = false;
+                button.disabled = false;
+            }
+        }
+
+        function localSummary(prompt) {
+            if (!stats) return appendChat('ai', 'Waiting for engine telemetry.');
+            if (prompt === 'List flagged sources') {
+                const rows = topSources().map(([ip, count]) => `| ${ip} | ${count} |`);
+                return appendChat('ai', rows.length
+                    ? '## Current session · recent sources\n| Source IP | Flags |\n| --- | --- |\n' + rows.join('\n')
+                    : 'No source IPs in recent flags.');
+            }
+            if (prompt === 'Recommend next steps') {
+                return appendChat('ai', '## Next steps\n1. Review recent flagged records on Overview.\n2. Check whether the same source appears across multiple services.');
+            }
+            appendChat('ai', 'AI is offline. I can show a local ingestion summary or list recent flagged sources.');
+>>>>>>> Stashed changes
         }
 
         /* ---------- Navigation & Controls ---------- */
@@ -1460,15 +1663,18 @@
 
         document.getElementById('btn-refresh').onclick = () => refreshAll();
         document.getElementById('btn-ai-toggle').onclick = () => {
-            document.getElementById('chat-panel').classList.toggle('hidden');
+            if (!byId('chat-panel').classList.toggle('hidden')) checkAssistant();
         };
         document.getElementById('btn-chat-clear').onclick = () => {
-            document.getElementById('chat-messages').innerHTML = '';
+            pendingChat?.abort();
+            pendingChat = null;
+            chatHistory.length = 0;
+            byId('chat-messages').replaceChildren();
         };
         document.getElementById('chat-form').onsubmit = e => {
             e.preventDefault();
             const inp = document.getElementById('chat-input');
-            if (!inp.value.trim()) return;
+            if (asking || !inp.value.trim()) return;
             sendQuickPrompt(inp.value.trim());
             inp.value = '';
         };

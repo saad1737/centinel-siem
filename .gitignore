@@ -5,3 +5,6 @@ log_datasets
 /bridge/centinel-bridge
 *.o
 .DS_Store
+
+/.env
+/centinel_ai/centinel-ai

@@ -7,10 +7,10 @@ End-to-end live flow:
 
 ## Step 0: Compile All Components
 
-Run once (or after editing any source file) from the `sentinel_siem` root directory:
+Run once (or after editing any source file) from the repository root directory:
 
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 
 # Clean & build all three binaries
 make -C cweb_engine clean && make -C cweb_engine
@@ -30,8 +30,13 @@ Expected executables:
 `cweb_engine` binds port `8765`, forks one worker per CPU core, drops privileges to `nobody`, and sandboxes via `chroot`/`seccomp`, so it must be launched with `sudo`:
 
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
-sudo ./cweb_engine/centinel-engine -p 8765 -b 16
+cd "$(git rev-parse --show-toplevel)"
+cd cweb_engine
+sudo ./centinel-engine -p 8765 -b 16
+
+# Optional AI demo instead of the command above. Configure .env as in cweb_engine/README.md.
+# Keep your existing PostgreSQL 16 connection in CENTINEL_DB_URL.
+sudo --preserve-env=CENTINEL_DB_URL ./centinel-engine -p 8765 -b 16 -a
 ```
 
 **Expected output:**
@@ -52,7 +57,7 @@ curl -i http://127.0.0.1:8765/health
 Reset `/tmp/test.log` and `/tmp/ckpt.db` before launching the follower so tracking starts cleanly from byte offset `0`:
 
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 rm -f /tmp/test.log /tmp/ckpt.db
 : > /tmp/test.log
 
@@ -77,33 +82,33 @@ Run **one** of the following scenarios in Terminal 3 while watching NDJSON frame
 ### A. Slow Readable Demo (10 logs/sec for 15s = 150 logs)
 Best for visually comparing lines generated in Terminal 3 with WebSocket NDJSON batches printed in Terminal 1:
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 ./log_generator/centinel_log_gen -o /tmp/test.log -e 10 -d 15
 ```
 
 ### B. Standard Continuous Stream (~2,000 logs at 100 EPS)
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 ./log_generator/centinel_log_gen -o /tmp/test.log -e 100 -d 20
 ```
 
 ### C. Pause / Keep-Alive Demo (50 logs/10s window, 5s idle pauses for 40s)
 Demonstrates `centinel_log_fol` sending WebSocket `PING` frames during quiet windows so CWEB keeps the tunnel open past its 5-second Slowloris timeout:
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 ./log_generator/centinel_log_gen -o /tmp/test.log -n 50 -w 10 -P 5 -d 40
 ```
 
 ### D. Unthrottled Flood & Backpressure Demo (5,000 logs, quiet generator)
 Uses `-q` to avoid stdout bottlenecking, flooding `/tmp/test.log` fast enough to trigger the 48-chunk high watermark pause and 16-chunk low watermark resume in Terminal 2:
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 ./log_generator/centinel_log_gen -o /tmp/test.log -m bench -n 5000 -b 256 -q
 ```
 
 ### E. Attack-Heavy Traffic Mix (90% Attacks / 10% Benign)
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 ./log_generator/centinel_log_gen \
   -o /tmp/test.log -e 50 -d 10 \
   --benign 10 --ssh-bf 50 --web-attack 30 --sudo-abuse 10 --ip-pool 5
@@ -154,14 +159,14 @@ Press **`Ctrl+C`** in reverse startup order:
 
 ## Auth & Registration Testing (Test DB + Manual + k6 Load Tests)
 
-Tests `GET /`, `GET /login`, `GET /register`, `POST /register`, `POST /login`, and `GET /health` against a minimal PostgreSQL test database containing only `centinel.users` ([09_users.sql](file:///home/nigger/System%20Programming/sentinel_siem/db/01_tables/09_users.sql)).
+Tests `GET /`, `GET /login`, `GET /register`, `POST /register`, `POST /login`, and `GET /health` against a minimal PostgreSQL test database containing only `centinel.users` ([09_users.sql](db/01_tables/09_users.sql)).
 
 ### 1. Set Up Minimal Test Database (`centinel.users` Only)
 
 Create a standalone test database and apply only the schema init and `09_users.sql`:
 
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 
 # Create the test database (adjust -U / host / port for your local PostgreSQL setup)
 createdb -U postgres centinel_test
@@ -177,10 +182,10 @@ psql -U postgres -d centinel_test -c "\d centinel.users"
 
 ### 2. Rebuild & Start `centinel-engine` Connected to the Test Database
 
-> **Important:** Start `centinel-engine` from `sentinel_siem/cweb_engine/` so `keywords.txt` and `frontend/*.html` resolve inside the worker `chroot(".")` jail.
+> **Important:** Start `centinel-engine` from `cweb_engine/` so `keywords.txt` and `frontend/*.html` resolve inside the worker `chroot(".")` jail.
 
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem/cweb_engine"
+cd "$(git rev-parse --show-toplevel)/cweb_engine"
 make clean && make
 
 # Replace credentials/host if needed (also supports CENTINEL_DB_URL env var)
@@ -236,7 +241,7 @@ psql -U postgres -d centinel_test -c "UPDATE centinel.users SET is_active = true
 The k6 suite tests concurrent registration + immediate login with JWT claim decoding, pre-seeded login load, duplicate `409` / invalid `401` / malformed `400` negative cases, and live UI/health responsiveness:
 
 ```bash
-cd "/home/nigger/System Programming/sentinel_siem"
+cd "$(git rev-parse --show-toplevel)"
 
 # A. Fast smoke check (~10-15s, verifies all happy + negative paths)
 PROFILE=smoke k6 run test/auth_load_test.js
