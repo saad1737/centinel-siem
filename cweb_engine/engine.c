@@ -1,11 +1,7 @@
 #include "engine.h"
 #include "auth.h"
-<<<<<<< Updated upstream
-=======
 #include "live_logs.h"
 #include "../centinel_ai/context.h"
->>>>>>> Stashed changes
-#include <cweb.h>
 
 static EngineConfig config = {
     .port = ENGINE_DEFAULT_PORT,
@@ -33,6 +29,7 @@ static void on_parsed_record(const LogRecord* rec, void* user_data) {
 
     LogRecord flagged = *rec;
     flagged.flags = flag;
+    live_flag(rec, flag);
 
     if (config.debug) {
         printf("[FLAGGED] %s\n", rec->raw_log);
@@ -47,6 +44,7 @@ HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happen
     // websockets check
     if (!ctx->is_websocket) { // upgrade from HTTP to WS first
         upgrade_to_websocket(ctx);
+        if (ctx->is_websocket) live_event(LIVE_CONNECTED, 0);
         if (ctx->is_websocket)
             printf("[Worker %d] WebSocket client upgraded\n", getpid());
         fflush(stdout);
@@ -81,6 +79,7 @@ HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happen
                 if (!is_control) { // parse NDJSON if the frame is not a control frame
                     // parse the frame into LogRecord then show on screen
                     uint32_t parsed_log_count = parse_ndjson_frame(ctx->ws_payload, ctx->ws_payload_len, on_parsed_record, &worker_batch);
+                    live_event(LIVE_INGEST, parsed_log_count);
                     if (config.debug) {
                         printf("%u logs parsed\n", parsed_log_count);
                         fflush(stdout);
@@ -90,7 +89,9 @@ HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happen
                 // check whether to flush
                 time_t now = time(NULL);
                 if (!worker_batch.flush_in_progress && batch_should_flush(&worker_batch, now, force_flush)) {
+                    live_event(LIVE_BATCH, worker_batch.count);
                     if (!config.db_url) { // no database fallback
+                        live_event(LIVE_DISCARD, worker_batch.count);
                         if (config.debug)
                             batch_flush(&worker_batch);
                         else
@@ -101,6 +102,7 @@ HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happen
                     }
 
                     if (db_batch_serialize(&worker_batch, now, &worker_sql_buf)) {
+                        live_event(LIVE_DB_ERROR, worker_batch.count);
                         fprintf(stderr, "Database batch serialization error\n");
                         send_ws_text(ctx, "ACK");
                         return DB_DONE;
@@ -112,6 +114,7 @@ HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happen
                     // INSERT
                     if (db_query(ctx, db_batch_insert_sql(), 7, worker_sql_buf.params)) {
                         if (queue_db_request(ctx)) {
+                            live_event(LIVE_DB_ERROR, worker_batch.flushed_count);
                             fprintf(stderr, "Database queue full\n");
                             worker_batch.flush_in_progress = false; 
                             worker_batch.flushed_count = 0;
@@ -135,12 +138,14 @@ HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happen
             }
             case 1: { // postgres responded
                 if (ctx->db_result && PQresultStatus(ctx->db_result) == PGRES_COMMAND_OK) {
+                    live_event(LIVE_FLUSH, strtoull(PQcmdTuples(ctx->db_result), NULL, 10));
                     if (config.debug) {
                         printf("[Worker %d] DB flushed seq=%llu rows=%s\n", getpid(), (unsigned long long)(worker_batch.batch_seq + 1), PQcmdTuples(ctx->db_result));
                         fflush(stdout);
                     }
                 }
                 else {
+                    live_event(LIVE_DB_ERROR, worker_batch.flushed_count);
                     fprintf(stderr, "[Worker %d] DB batch insert failed: %s\n", getpid(), ctx->db_result ? PQresultErrorMessage(ctx->db_result) : "NULL result");
                 }
 
@@ -153,6 +158,7 @@ HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happen
                 // INSERT
                 if (db_query(ctx, db_batch_insert_sql(), 7, worker_sql_buf.params)) { // retrying the db insert
                     if (queue_db_request(ctx)) {
+                        live_event(LIVE_DB_ERROR, worker_batch.flushed_count);
                         fprintf(stderr, "Database queue full\n");
                         worker_batch.flush_in_progress = false; 
                         worker_batch.flushed_count = 0;
@@ -318,11 +324,17 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
 
+    if (live_logs_init() != 0) return EXIT_FAILURE;
+
     // insert auth middleware
+    insert_middleware(GET, "/api/logs", auth_middleware);
+    insert_middleware(GET, "/api/stats", auth_middleware);
     insert_middleware(POST, "/auth", auth_middleware);
     
     // insert all endpoints with their handlers
     insert_route(GET, "/health", get_health_handler);
+    insert_route(GET, "/api/logs", live_logs_handler);
+    insert_route(GET, "/api/stats", live_stats_handler);
     insert_route(GET, "/ws/ingest", ws_ingest_handler);
 
     // insert frontend
