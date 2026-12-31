@@ -1,7 +1,7 @@
 #include "engine.h"
 #include "auth.h"
 #include "live_logs.h"
-#include <cweb.h>
+#include "../centinel_ai/context.h"
 
 static EngineConfig config = {
     .port = ENGINE_DEFAULT_PORT,
@@ -190,11 +190,13 @@ void print_usage(const char *prog_name) {
     printf("  -k, --keywords <path>     Keywords file path (default: keywords.txt)\n");
     printf("  -d, --db <conninfo>       PostgreSQL connection string (or CENTINEL_DB_URL env)\n");
     printf("  -c, --db-conns <n>        PostgreSQL connections per CPU core (default: 4)\n");
+    printf("  -a, --ai                  Enable the local Gemini assistant\n");
     printf("  -t, --debug-true          Turns debug mode on printing information on the terminal\n");
     printf("  -h, --help                Display this manual\n\n");
 }
 
 int main(int argc, char** argv) {
+    bool ai_enabled = false;
     // options for cli parsing
     static struct option long_options[] = {
         {"port", 1, 0, 'p'},
@@ -203,6 +205,7 @@ int main(int argc, char** argv) {
         {"db", 1, 0, 'd'},
         {"db-conns", 1, 0, 'c'},
         {"help", 0, 0, 'h'},
+        {"ai", 0, 0, 'a'},
         {"debug-true", 0, 0, 't'},
         {0, 0, 0, 0}
     };
@@ -211,7 +214,7 @@ int main(int argc, char** argv) {
     char end;
     char* endptr = &end;
     *endptr = '\0';
-    while ((opt = getopt_long(argc, argv, "p:b:k:d:c:ht", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "p:b:k:d:c:hta", long_options, NULL)) != -1) {
         switch (opt) {
             case 'p': {
                 if (!optarg || optarg[0] == '\0' || optarg[0] == '-') {
@@ -285,6 +288,7 @@ int main(int argc, char** argv) {
             case 'h': 
                 print_usage(argv[0]);
                 return EXIT_SUCCESS;
+            case 'a': ai_enabled = true; break;
             case 't':
                 config.debug = true;
                 break;
@@ -344,7 +348,9 @@ int main(int argc, char** argv) {
 
     tzset(); // ensures workers keep the local timezone when formatting timestamps inside the chroot jail
     int db_conns = config.db_url ? config.db_conns : 0;
+    pid_t ai = ai_enabled ? ai_start(config.port, config.db_url) : -1;
     int ret = cweb_run_server(config.port, config.db_url, db_conns);
+    if (ai > 0) ai_stop(ai);
     flag_engine_destroy();
     db_batch_buffers_free(&worker_sql_buf);
     return ret;
