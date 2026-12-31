@@ -208,7 +208,7 @@ WantedBy=multi-user.target
 ### Building from Source
 
 ```bash
-cd sentinel_siem/log_follower
+cd "$(git rev-parse --show-toplevel)/log_follower"
 make clean && make
 ```
 

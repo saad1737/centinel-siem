@@ -294,6 +294,7 @@ int main(int argc, char** argv) {
                 else if (ctx->ws.state == WS_STATE_CONNECTED && !ctx->ws.awaiting_ack && ctx->ws.send_len == 0) {
                     if (!ctx->ws.last_reply_busy) { // ACK received
                         if (ctx->chunk_in_flight) {
+                            ctx->chunk_in_flight = false;
                             LogChunk* done = chunk_queue_pop(&ctx->queue); 
                             log_chunk_destroy(done);
                     
