@@ -1,0 +1,538 @@
+================ VUS=1 (20s) ================
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: test/ingest_load_test.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 1 max VUs, 1m20s max duration (incl. graceful stop):
+              * ws_batch_ingest: 1 iterations for each of 1 VUs (maxDuration: 50s, gracefulStop: 30s)
+
+
+running (0m01.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  01.0s/50s  0/1 iters, 1 per VU
+
+running (0m02.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  02.0s/50s  0/1 iters, 1 per VU
+
+running (0m03.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  03.0s/50s  0/1 iters, 1 per VU
+
+running (0m04.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  04.0s/50s  0/1 iters, 1 per VU
+
+running (0m05.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  05.0s/50s  0/1 iters, 1 per VU
+
+running (0m06.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  06.0s/50s  0/1 iters, 1 per VU
+
+running (0m07.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  07.0s/50s  0/1 iters, 1 per VU
+
+running (0m08.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  08.0s/50s  0/1 iters, 1 per VU
+
+running (0m09.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  09.0s/50s  0/1 iters, 1 per VU
+
+running (0m10.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  10.0s/50s  0/1 iters, 1 per VU
+
+running (0m11.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  11.0s/50s  0/1 iters, 1 per VU
+
+running (0m12.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  12.0s/50s  0/1 iters, 1 per VU
+
+running (0m13.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  13.0s/50s  0/1 iters, 1 per VU
+
+running (0m14.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  14.0s/50s  0/1 iters, 1 per VU
+
+running (0m15.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  15.0s/50s  0/1 iters, 1 per VU
+
+running (0m16.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  16.0s/50s  0/1 iters, 1 per VU
+
+running (0m17.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  17.0s/50s  0/1 iters, 1 per VU
+
+running (0m18.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  18.0s/50s  0/1 iters, 1 per VU
+
+running (0m19.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  19.0s/50s  0/1 iters, 1 per VU
+
+running (0m20.0s), 1/1 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 1 VUs  20.0s/50s  0/1 iters, 1 per VU
+
+
+  █ THRESHOLDS 
+
+    centinel_ack_valid
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_connect_success
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_errors
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1       0.049991/s
+    checks_succeeded...: 100.00% 1 out of 1
+    checks_failed......: 0.00%   0 out of 1
+
+    ✓ ws handshake upgraded (101)
+
+    CUSTOM
+    centinel_ack_valid............: 100.00% 136888 out of 136888
+    centinel_flush_ack_duration...: avg=0s       min=0s       med=0s       max=0s       p(90)=0s       p(95)=0s      
+    centinel_frames_acked.........: 136887  6843.139207/s
+    centinel_logs_shipped.........: 2737740 136862.784142/s
+    centinel_ws_ack_duration......: avg=141.64µs min=0s       med=0s       max=28ms     p(90)=0s       p(95)=0s      
+    centinel_ws_connect_success...: 100.00% 1 out of 1
+    centinel_ws_errors............: 0       0/s
+
+    EXECUTION
+    iteration_duration............: avg=20s      min=20s      med=20s      max=20s      p(90)=20s      p(95)=20s     
+    iterations....................: 1       0.049991/s
+    vus...........................: 1       min=1                max=1
+    vus_max.......................: 1       min=1                max=1
+
+    NETWORK
+    data_received.................: 685 kB  34 kB/s
+    data_sent.....................: 492 MB  25 MB/s
+
+    WEBSOCKET
+    ws_connecting.................: avg=529.61µs min=529.61µs med=529.61µs max=529.61µs p(90)=529.61µs p(95)=529.61µs
+    ws_msgs_received..............: 136888  6843.189198/s
+    ws_msgs_sent..................: 136888  6843.189198/s
+    ws_session_duration...........: avg=20s      min=20s      med=20s      max=20s      p(90)=20s      p(95)=20s     
+    ws_sessions...................: 1       0.049991/s
+
+
+
+
+running (0m20.0s), 0/1 VUs, 1 complete and 0 interrupted iterations
+ws_batch_ingest ✓ [ 100% ] 1 VUs  20.0s/50s  1/1 iters, 1 per VU
+ committed_db_rows 
+-------------------
+           2737740
+(1 row)
+
+================ VUS=4 (20s) ================
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: test/ingest_load_test.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 4 max VUs, 1m20s max duration (incl. graceful stop):
+              * ws_batch_ingest: 1 iterations for each of 4 VUs (maxDuration: 50s, gracefulStop: 30s)
+
+
+running (0m01.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  01.0s/50s  0/4 iters, 1 per VU
+
+running (0m02.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  02.0s/50s  0/4 iters, 1 per VU
+
+running (0m03.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  03.0s/50s  0/4 iters, 1 per VU
+
+running (0m04.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  04.0s/50s  0/4 iters, 1 per VU
+
+running (0m05.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  05.0s/50s  0/4 iters, 1 per VU
+
+running (0m06.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  06.0s/50s  0/4 iters, 1 per VU
+
+running (0m07.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  07.0s/50s  0/4 iters, 1 per VU
+
+running (0m08.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  08.0s/50s  0/4 iters, 1 per VU
+
+running (0m09.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  09.0s/50s  0/4 iters, 1 per VU
+
+running (0m10.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  10.0s/50s  0/4 iters, 1 per VU
+
+running (0m11.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  11.0s/50s  0/4 iters, 1 per VU
+
+running (0m12.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  12.0s/50s  0/4 iters, 1 per VU
+
+running (0m13.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  13.0s/50s  0/4 iters, 1 per VU
+
+running (0m14.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  14.0s/50s  0/4 iters, 1 per VU
+
+running (0m15.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  15.0s/50s  0/4 iters, 1 per VU
+
+running (0m16.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  16.0s/50s  0/4 iters, 1 per VU
+
+running (0m17.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  17.0s/50s  0/4 iters, 1 per VU
+
+running (0m18.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  18.0s/50s  0/4 iters, 1 per VU
+
+running (0m19.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  19.0s/50s  0/4 iters, 1 per VU
+
+running (0m20.0s), 4/4 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 4 VUs  20.0s/50s  0/4 iters, 1 per VU
+
+
+  █ THRESHOLDS 
+
+    centinel_ack_valid
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_connect_success
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_errors
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 4       0.199895/s
+    checks_succeeded...: 100.00% 4 out of 4
+    checks_failed......: 0.00%   0 out of 4
+
+    ✓ ws handshake upgraded (101)
+
+    CUSTOM
+    centinel_ack_valid............: 100.00% 364502 out of 364502
+    centinel_flush_ack_duration...: avg=2.5ms    min=0s      med=0s    max=10ms     p(90)=7ms      p(95)=8.49ms  
+    centinel_frames_acked.........: 364498  18215.336478/s
+    centinel_logs_shipped.........: 7289960 364306.729568/s
+    centinel_ws_ack_duration......: avg=214.05µs min=0s      med=0s    max=128ms    p(90)=0s       p(95)=1ms     
+    centinel_ws_connect_success...: 100.00% 4 out of 4
+    centinel_ws_errors............: 0       0/s
+
+    EXECUTION
+    iteration_duration............: avg=20s      min=20s     med=20s   max=20.01s   p(90)=20s      p(95)=20s     
+    iterations....................: 4       0.199895/s
+    vus...........................: 4       min=4                max=4
+    vus_max.......................: 4       min=4                max=4
+
+    NETWORK
+    data_received.................: 1.8 MB  91 kB/s
+    data_sent.....................: 1.3 GB  66 MB/s
+
+    WEBSOCKET
+    ws_connecting.................: avg=543.73µs min=476.4µs med=538µs max=622.53µs p(90)=600.43µs p(95)=611.48µs
+    ws_msgs_received..............: 364502  18215.536373/s
+    ws_msgs_sent..................: 364502  18215.536373/s
+    ws_session_duration...........: avg=20s      min=20s     med=20s   max=20.01s   p(90)=20s      p(95)=20s     
+    ws_sessions...................: 4       0.199895/s
+
+
+
+
+running (0m20.0s), 0/4 VUs, 4 complete and 0 interrupted iterations
+ws_batch_ingest ✓ [ 100% ] 4 VUs  20.0s/50s  4/4 iters, 1 per VU
+ committed_db_rows 
+-------------------
+           7289960
+(1 row)
+
+================ VUS=10 (20s) ================
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: test/ingest_load_test.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 10 max VUs, 1m20s max duration (incl. graceful stop):
+              * ws_batch_ingest: 1 iterations for each of 10 VUs (maxDuration: 50s, gracefulStop: 30s)
+
+
+running (0m01.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  01.0s/50s  00/10 iters, 1 per VU
+
+running (0m02.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  02.0s/50s  00/10 iters, 1 per VU
+
+running (0m03.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  03.0s/50s  00/10 iters, 1 per VU
+
+running (0m04.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  04.0s/50s  00/10 iters, 1 per VU
+
+running (0m05.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  05.0s/50s  00/10 iters, 1 per VU
+
+running (0m06.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  06.0s/50s  00/10 iters, 1 per VU
+
+running (0m07.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  07.0s/50s  00/10 iters, 1 per VU
+
+running (0m08.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  08.0s/50s  00/10 iters, 1 per VU
+
+running (0m09.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  09.0s/50s  00/10 iters, 1 per VU
+
+running (0m10.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  10.0s/50s  00/10 iters, 1 per VU
+
+running (0m11.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  11.0s/50s  00/10 iters, 1 per VU
+
+running (0m12.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  12.0s/50s  00/10 iters, 1 per VU
+
+running (0m13.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  13.0s/50s  00/10 iters, 1 per VU
+
+running (0m14.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  14.0s/50s  00/10 iters, 1 per VU
+
+running (0m15.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  15.0s/50s  00/10 iters, 1 per VU
+
+running (0m16.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  16.0s/50s  00/10 iters, 1 per VU
+
+running (0m17.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  17.0s/50s  00/10 iters, 1 per VU
+
+running (0m18.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  18.0s/50s  00/10 iters, 1 per VU
+
+running (0m19.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  19.0s/50s  00/10 iters, 1 per VU
+
+running (0m20.0s), 10/10 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 10 VUs  20.0s/50s  00/10 iters, 1 per VU
+
+
+  █ THRESHOLDS 
+
+    centinel_ack_valid
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_connect_success
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_errors
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 10      0.499449/s
+    checks_succeeded...: 100.00% 10 out of 10
+    checks_failed......: 0.00%   0 out of 10
+
+    ✓ ws handshake upgraded (101)
+
+    CUSTOM
+    centinel_ack_valid............: 100.00% 479270 out of 479270
+    centinel_flush_ack_duration...: avg=2.8ms    min=0s       med=0s       max=19ms     p(90)=6.39ms   p(95)=12.69ms 
+    centinel_frames_acked.........: 479260  23936.570559/s
+    centinel_logs_shipped.........: 9585200 478731.411178/s
+    centinel_ws_ack_duration......: avg=410.15µs min=0s       med=0s       max=151ms    p(90)=0s       p(95)=1ms     
+    centinel_ws_connect_success...: 100.00% 10 out of 10
+    centinel_ws_errors............: 0       0/s
+
+    EXECUTION
+    iteration_duration............: avg=20.01s   min=20s      med=20.01s   max=20.02s   p(90)=20.01s   p(95)=20.02s  
+    iterations....................: 10      0.499449/s
+    vus...........................: 10      min=10               max=10
+    vus_max.......................: 10      min=10               max=10
+
+    NETWORK
+    data_received.................: 2.4 MB  120 kB/s
+    data_sent.....................: 1.7 GB  86 MB/s
+
+    WEBSOCKET
+    ws_connecting.................: avg=219.18µs min=126.75µs med=223.53µs max=275.28µs p(90)=259.55µs p(95)=267.42µs
+    ws_msgs_received..............: 479270  23937.070007/s
+    ws_msgs_sent..................: 479270  23937.070007/s
+    ws_session_duration...........: avg=20.01s   min=20s      med=20.01s   max=20.02s   p(90)=20.01s   p(95)=20.02s  
+    ws_sessions...................: 10      0.499449/s
+
+
+
+
+running (0m20.0s), 00/10 VUs, 10 complete and 0 interrupted iterations
+ws_batch_ingest ✓ [ 100% ] 10 VUs  20.0s/50s  10/10 iters, 1 per VU
+ committed_db_rows 
+-------------------
+           9585200
+(1 row)
+
+================ VUS=20 (20s) ================
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: test/ingest_load_test.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 20 max VUs, 1m20s max duration (incl. graceful stop):
+              * ws_batch_ingest: 1 iterations for each of 20 VUs (maxDuration: 50s, gracefulStop: 30s)
+
+
+running (0m01.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  01.0s/50s  00/20 iters, 1 per VU
+
+running (0m02.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  02.0s/50s  00/20 iters, 1 per VU
+
+running (0m03.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  03.0s/50s  00/20 iters, 1 per VU
+
+running (0m04.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  04.0s/50s  00/20 iters, 1 per VU
+
+running (0m05.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  05.0s/50s  00/20 iters, 1 per VU
+
+running (0m06.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  06.0s/50s  00/20 iters, 1 per VU
+
+running (0m07.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  07.0s/50s  00/20 iters, 1 per VU
+
+running (0m08.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  08.0s/50s  00/20 iters, 1 per VU
+
+running (0m09.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  09.0s/50s  00/20 iters, 1 per VU
+
+running (0m10.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  10.0s/50s  00/20 iters, 1 per VU
+
+running (0m11.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  11.0s/50s  00/20 iters, 1 per VU
+
+running (0m12.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  12.0s/50s  00/20 iters, 1 per VU
+
+running (0m13.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  13.0s/50s  00/20 iters, 1 per VU
+
+running (0m14.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  14.0s/50s  00/20 iters, 1 per VU
+
+running (0m15.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  15.0s/50s  00/20 iters, 1 per VU
+
+running (0m16.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  16.0s/50s  00/20 iters, 1 per VU
+
+running (0m17.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  17.0s/50s  00/20 iters, 1 per VU
+
+running (0m18.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  18.0s/50s  00/20 iters, 1 per VU
+
+running (0m19.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  19.0s/50s  00/20 iters, 1 per VU
+
+running (0m20.0s), 20/20 VUs, 0 complete and 0 interrupted iterations
+ws_batch_ingest   [   0% ] 20 VUs  20.0s/50s  00/20 iters, 1 per VU
+
+
+  █ THRESHOLDS 
+
+    centinel_ack_valid
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_connect_success
+    ✓ 'rate==1' rate=100.00%
+
+    centinel_ws_errors
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 20      0.997807/s
+    checks_succeeded...: 100.00% 20 out of 20
+    checks_failed......: 0.00%   0 out of 20
+
+    ✓ ws handshake upgraded (101)
+
+    CUSTOM
+    centinel_ack_valid............: 100.00% 501518 out of 501518
+    centinel_busy_retries.........: 29917   1492.569338/s
+    centinel_flush_ack_duration...: avg=5.65ms   min=0s       med=500µs    max=27ms     p(90)=18.7ms   p(95)=25.1ms  
+    centinel_frames_acked.........: 471581  23527.336997/s
+    centinel_logs_shipped.........: 9431620 470546.739936/s
+    centinel_ws_ack_duration......: avg=507.46µs min=0s       med=0s       max=165ms    p(90)=0s       p(95)=1ms     
+    centinel_ws_connect_success...: 100.00% 20 out of 20
+    centinel_ws_errors............: 0       0/s
+
+    EXECUTION
+    iteration_duration............: avg=20.03s   min=20s      med=20.03s   max=20.04s   p(90)=20.04s   p(95)=20.04s  
+    iterations....................: 20      0.997807/s
+    vus...........................: 20      min=20               max=20
+    vus_max.......................: 20      min=20               max=20
+
+    NETWORK
+    data_received.................: 2.5 MB  127 kB/s
+    data_sent.....................: 1.8 GB  90 MB/s
+
+    WEBSOCKET
+    ws_connecting.................: avg=249.19µs min=125.16µs med=257.21µs max=339.65µs p(90)=302.37µs p(95)=334.19µs
+    ws_msgs_received..............: 501518  25020.904142/s
+    ws_msgs_sent..................: 501518  25020.904142/s
+    ws_session_duration...........: avg=20.03s   min=20s      med=20.03s   max=20.04s   p(90)=20.04s   p(95)=20.04s  
+    ws_sessions...................: 20      0.997807/s
+
+
+
+
+running (0m20.0s), 00/20 VUs, 20 complete and 0 interrupted iterations
+ws_batch_ingest ✓ [ 100% ] 20 VUs  20.0s/50s  20/20 iters, 1 per VU
+ committed_db_rows 
+-------------------
+           9431620
+(1 row)
+
+TRUNCATE TABLE

@@ -83,6 +83,7 @@ typedef struct {
     ChunkQueue queue; // in-memory queue of sealed chunks ready to be sent
     bool is_paused; // disk backpressure state (true = pause file reads)
     WsClient ws; // websocket client context of the log follower
+    bool chunk_in_flight; // handling draining based on chunks on flight or not
 } FollowerContext;
 
 /* Lifecycle for Trackedfile */

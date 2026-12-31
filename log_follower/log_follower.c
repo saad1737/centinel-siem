@@ -1,5 +1,5 @@
 #include "log_follower.h"
-#include <stdlib.h>
+#include "ws_client.h"
 
 static volatile sig_atomic_t keep_running = 1;
 
@@ -164,6 +164,7 @@ int main(int argc, char** argv) {
     sa.sa_handler = handle_sigint;
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
+    signal(SIGPIPE, SIG_IGN);
 
     // options for CLI parsing
     static struct option long_options[] = {
@@ -275,23 +276,42 @@ int main(int argc, char** argv) {
                 ssize_t s = read(ctx->timer_fd, &expirations, sizeof(expirations));
                 (void)s;
 
-                // ws tick
-                ws_client_tick(&ctx->ws, ctx->epoll_fd);
-
                 // Periodic Seal: Seal any buffered logs so they don't sit in memory
                 if (ctx->active_chunk && ctx->active_chunk->length > 0) {
                     follower_seal_active_chunk(ctx);
                 }
                 // call follower drain
                 follower_drain_queue(ctx, 4); // drain upto 4 chunks per 500ms tick
+
+                // ws tick
+                ws_client_tick(&ctx->ws, ctx->epoll_fd);
             }
 
             // Ws socket eent
             else if  (events[i].data.fd == ctx->ws.sock_fd) {
                 ws_client_handle_event(&ctx->ws, events[i].events, ctx->epoll_fd);
-                if (ctx->ws.state == WS_STATE_CONNECTED && !ctx->ws.awaiting_ack && ctx->ws.send_len == 0) {
-                    follower_drain_queue(ctx, 1);
-                }
+                if (ctx->ws.state != WS_STATE_CONNECTED) ctx->chunk_in_flight = false;
+                else if (ctx->ws.state == WS_STATE_CONNECTED && !ctx->ws.awaiting_ack && ctx->ws.send_len == 0) {
+                    if (!ctx->ws.last_reply_busy) { // ACK received
+                        if (ctx->chunk_in_flight) {
+                            LogChunk* done = chunk_queue_pop(&ctx->queue); 
+                            log_chunk_destroy(done);
+                    
+                            if (ctx->is_paused && ctx->queue.count <= QUEUE_LOW_WATERMARK) {
+                                ctx->is_paused = false;
+                                fprintf(stderr, "[BACKPRESSURE RELEASED] Queue dropped to %zu chunks (<= low watermark %d). Resuming disk ingestion.\n",
+                                        ctx->queue.count, QUEUE_LOW_WATERMARK);
+                                follower_catchup_all(ctx);
+                            }
+                        }
+
+                        follower_drain_queue(ctx, 1);
+                    }
+                    else {
+                        ctx->chunk_in_flight = false;
+                        ctx->ws.last_reply_busy = false; // BUSY received
+                    }
+                }   
             }
 
             // Inotify File Events Fired
@@ -458,6 +478,7 @@ int main(int argc, char** argv) {
     }
 
     // cleanup
+    ws_client_send_flush_sync(&ctx->ws);
     follower_destroy(ctx);
     printf("\nStopped monitoring.\n");
     return EXIT_SUCCESS;

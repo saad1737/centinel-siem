@@ -7,10 +7,12 @@ static EngineConfig config = {
     .batch_threshold = DEFAULT_BATCH_THRESHOLD,
     .keywords_path = DEFAULT_KEYWORDS_PATH,      //location of keywords file
     .db_url = NULL,
-    .db_conns = DEFAULT_DB_CONNS_PER_CORE
+    .db_conns = DEFAULT_DB_CONNS_PER_CORE,
+    .debug = false
 };
 
 static LogBatch worker_batch;
+static BatchSqlBuffers worker_sql_buf;
 
 // server health check
 HandlerState get_health_handler(CwebContext* ctx) {
@@ -18,64 +20,154 @@ HandlerState get_health_handler(CwebContext* ctx) {
     return DB_DONE;
 }
 
-// test
-// static void on_parsed_record(const LogRecord* rec, void* user_data) {
-//     //only pushing if its flagged
-
-//     uint32_t flag = flag_evaluate_record(rec);
-//     if(flag == FLAG_NONE)
-//     {
-//         return;
-//     }
-
-//     batch_push((LogBatch*)user_data, rec);
-// }
-
-
-//for test printing. Prints out the flagged log
-
 static void on_parsed_record(const LogRecord* rec, void* user_data) {
     uint32_t flag = flag_evaluate_record(rec);
     if (flag == FLAG_NONE) {
         return;
     }
 
-    printf("[FLAGGED] %s\n", rec->raw_log);
-    fflush(stdout);
+    LogRecord flagged = *rec;
+    flagged.flags = flag;
 
-    batch_push((LogBatch*)user_data, rec);
+    if (config.debug) {
+        printf("[FLAGGED] %s\n", rec->raw_log);
+        fflush(stdout);
+    }
+
+    if (batch_push((LogBatch*) user_data, &flagged) == -1) fprintf(stderr, "Batch push failed for %s\n", rec->raw_log);
 }
 
 // log ingestion handler
-HandlerState ws_ingest_handler(CwebContext* ctx) {
+HandlerState ws_ingest_handler(CwebContext* ctx) { // main batch flushing happens here now
     // websockets check
     if (!ctx->is_websocket) { // upgrade from HTTP to WS first
         upgrade_to_websocket(ctx);
         if (ctx->is_websocket)
             printf("[Worker %d] WebSocket client upgraded\n", getpid());
         fflush(stdout);
+        ctx->handler_step = 0;
         return DB_DONE;
     }
 
     // handle websocket communication when it is 100% ensured that the connection is properly upgraded
     if (ctx->is_websocket) {
-        // error guard
-        if (!ctx->ws_payload || ctx->ws_payload_len == 0) { // no frame received
-            send_ws_text(ctx, "ACK");
-            return DB_DONE;
+        switch (ctx->handler_step) {
+            case 0: {
+                bool force_flush = false;
+                bool is_control = false;
+
+                if ((!ctx->ws_payload || ctx->ws_payload_len == 0) || (strcmp(ctx->ws_payload, "HEARTBEAT") == 0)) is_control = true;
+                else if (strcmp(ctx->ws_payload, "FLUSH") == 0) { is_control = true; force_flush = true; }
+
+                // data-frame headroom guard
+                if (!is_control && worker_batch.flush_in_progress && worker_batch.count > MAX_BATCH_CAPACITY - MAX_FRAME_RECORDS) {
+                    ctx->handler_step = 0;
+                    send_ws_text(ctx, "BUSY"); 
+                    return DB_DONE;
+                }
+
+                // in-flight FLUSH guard
+                if (force_flush && worker_batch.flush_in_progress) {
+                    ctx->handler_step = 0;
+                    send_ws_text(ctx, "BUSY"); 
+                    return DB_DONE;
+                }
+
+                if (!is_control) { // parse NDJSON if the frame is not a control frame
+                    // parse the frame into LogRecord then show on screen
+                    uint32_t parsed_log_count = parse_ndjson_frame(ctx->ws_payload, ctx->ws_payload_len, on_parsed_record, &worker_batch);
+                    if (config.debug) {
+                        printf("%u logs parsed\n", parsed_log_count);
+                        fflush(stdout);
+                    }
+                }
+
+                // check whether to flush
+                time_t now = time(NULL);
+                if (!worker_batch.flush_in_progress && batch_should_flush(&worker_batch, now, force_flush)) {
+                    if (!config.db_url) { // no database fallback
+                        if (config.debug)
+                            batch_flush(&worker_batch);
+                        else
+                            batch_reset(&worker_batch);
+
+                        send_ws_text(ctx, "ACK");
+                        return DB_DONE;
+                    }
+
+                    if (db_batch_serialize(&worker_batch, now, &worker_sql_buf)) {
+                        fprintf(stderr, "Database batch serialization error\n");
+                        send_ws_text(ctx, "ACK");
+                        return DB_DONE;
+                    }
+    
+                    worker_batch.flushed_count = worker_batch.count; 
+                    worker_batch.flush_in_progress = true;
+    
+                    // INSERT
+                    if (db_query(ctx, db_batch_insert_sql(), 7, worker_sql_buf.params)) {
+                        if (queue_db_request(ctx)) {
+                            fprintf(stderr, "Database queue full\n");
+                            worker_batch.flush_in_progress = false; 
+                            worker_batch.flushed_count = 0;
+                            send_ws_text(ctx, "ACK"); 
+                            return DB_DONE;
+                        }
+                        else {
+                            ctx->handler_step = 2; // to retry the db insert without any serialization and parsing
+                            return DB_QUEUED;
+                        }
+                    }
+    
+                    ctx->handler_step = 1;
+                    return DB_WAIT;
+                }
+
+                // no flushing needed
+                ctx->handler_step = 0;
+                send_ws_text(ctx, "ACK");
+                return DB_DONE;
+            }
+            case 1: { // postgres responded
+                if (ctx->db_result && PQresultStatus(ctx->db_result) == PGRES_COMMAND_OK) {
+                    if (config.debug) {
+                        printf("[Worker %d] DB flushed seq=%llu rows=%s\n", getpid(), (unsigned long long)(worker_batch.batch_seq + 1), PQcmdTuples(ctx->db_result));
+                        fflush(stdout);
+                    }
+                }
+                else {
+                    fprintf(stderr, "[Worker %d] DB batch insert failed: %s\n", getpid(), ctx->db_result ? PQresultErrorMessage(ctx->db_result) : "NULL result");
+                }
+
+                batch_consume_flushed(&worker_batch);
+                ctx->handler_step = 0; // critical reset
+                send_ws_text(ctx, "ACK");
+                return DB_DONE;
+            }
+            case 2: {
+                // INSERT
+                if (db_query(ctx, db_batch_insert_sql(), 7, worker_sql_buf.params)) { // retrying the db insert
+                    if (queue_db_request(ctx)) {
+                        fprintf(stderr, "Database queue full\n");
+                        worker_batch.flush_in_progress = false; 
+                        worker_batch.flushed_count = 0;
+                        ctx->handler_step = 0; // critical
+                        send_ws_text(ctx, "ACK"); 
+                        return DB_DONE;
+                    }
+                    else {
+                        ctx->handler_step = 2; // to retry the db insert without any serialization and parsing
+                        return DB_QUEUED;
+                    }
+                }
+
+                ctx->handler_step = 1;
+                return DB_WAIT;
+            }
         }
-    
-        // parse the frame into LogRecord then show on screen
-        uint32_t parsed_log_count = parse_ndjson_frame(ctx->ws_payload, ctx->ws_payload_len, on_parsed_record, &worker_batch);
-        batch_check_age(&worker_batch, time(NULL)); // 5 sec flush heartbeat preventing slow ingestion
-        printf("%u logs parsed\n", parsed_log_count);
-        fflush(stdout);
-    
-        send_ws_text(ctx, "ACK"); // sending acknowledgement of the received frame (prevent a 0 byte send from CWEB)
-        return DB_DONE;
     }
 
-    return 0; // just so LSP shuts up about it
+    return DB_DONE; // just so LSP shuts up about it
 }
 
 void print_usage(const char *prog_name) {
@@ -87,6 +179,7 @@ void print_usage(const char *prog_name) {
     printf("  -k, --keywords <path>     Keywords file path (default: keywords.txt)\n");
     printf("  -d, --db <conninfo>       PostgreSQL connection string (or CENTINEL_DB_URL env)\n");
     printf("  -c, --db-conns <n>        PostgreSQL connections per CPU core (default: 4)\n");
+    printf("  -t, --debug-true          Turns debug mode on printing information on the terminal\n");
     printf("  -h, --help                Display this manual\n\n");
 }
 
@@ -99,6 +192,7 @@ int main(int argc, char** argv) {
         {"db", 1, 0, 'd'},
         {"db-conns", 1, 0, 'c'},
         {"help", 0, 0, 'h'},
+        {"debug-true", 0, 0, 't'},
         {0, 0, 0, 0}
     };
 
@@ -106,7 +200,7 @@ int main(int argc, char** argv) {
     char end;
     char* endptr = &end;
     *endptr = '\0';
-    while ((opt = getopt_long(argc, argv, "p:b:k:d:c:h", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "p:b:k:d:c:ht", long_options, NULL)) != -1) {
         switch (opt) {
             case 'p': {
                 if (!optarg || optarg[0] == '\0' || optarg[0] == '-') {
@@ -137,7 +231,7 @@ int main(int argc, char** argv) {
                     fprintf(stderr, "Error: Invalid value for options\n");
                     return EXIT_FAILURE;
                 }
-                if (b >= 1 && b <= MAX_BATCH_CAPACITY) {
+                if (b >= 1 && b <= MAX_BATCH_CAPACITY - MAX_FRAME_RECORDS) {
                     config.batch_threshold = b;
                 }
                 else {
@@ -180,6 +274,9 @@ int main(int argc, char** argv) {
             case 'h': 
                 print_usage(argv[0]);
                 return EXIT_SUCCESS;
+            case 't':
+                config.debug = true;
+                break;
             default:
                 fprintf(stderr, "Error parsing the cmd line\n");
                 return EXIT_FAILURE;
@@ -201,6 +298,11 @@ int main(int argc, char** argv) {
 
     // initialize the worker_batch
     batch_init(&worker_batch, config.batch_threshold);
+    // initialize the worker sql buffer
+    if (db_batch_buffers_init(&worker_sql_buf) != 0) {
+        fprintf(stderr, "Error: SQL buffer batch initialization failed\n");
+        return EXIT_FAILURE;
+    }
 
     // load keywords hash table & compile PCRE2 JIT rules before forking/sandboxing
     if (flag_engine_init(config.keywords_path) != 0) {
@@ -227,5 +329,6 @@ int main(int argc, char** argv) {
     int db_conns = config.db_url ? config.db_conns : 0;
     int ret = cweb_run_server(config.port, config.db_url, db_conns);
     flag_engine_destroy();
+    db_batch_buffers_free(&worker_sql_buf);
     return ret;
 }

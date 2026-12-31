@@ -245,6 +245,7 @@ FollowerContext* follower_init(const FollowerConfig* cfg) {
     chunk_queue_init(&ctx->queue);
 
     ctx->is_paused = false; // default
+    ctx->chunk_in_flight = false; // default
 
     // initialize the ws client
     ws_client_init(&ctx->ws, cfg && cfg->server_host ? cfg->server_host : "127.0.0.1", cfg && cfg->server_port > 0 ? cfg->server_port : 8765, cfg && cfg->ws_path ? cfg->ws_path : "/ws/ingest");
@@ -511,8 +512,8 @@ size_t follower_drain_queue(FollowerContext* ctx, size_t max_chunks) {
         if (ws_client_flush_pending(&ctx->ws, ctx->epoll_fd) <= 0) return 0;
     }
 
-    // Do not pipeline a second frame while CWEB hasn't ACKed the previous one
-    if (ctx->ws.awaiting_ack) return 0;
+    // Do not pipeline a second frame while CWEB hasn't ACKed the previous one or the current one is in flight
+    if (ctx->ws.awaiting_ack || ctx->chunk_in_flight) return 0;
 
     LogChunk* chunk = chunk_queue_peek(&ctx->queue);
     if (!chunk) return 0;
@@ -522,15 +523,7 @@ size_t follower_drain_queue(FollowerContext* ctx, size_t max_chunks) {
 
     // Note: even if res == 0 (partial write), the entire frame is now buffered inside ws->send_buf,
     if (res == 1) {
-        chunk_queue_pop(&ctx->queue);
-        log_chunk_destroy(chunk);
-
-        if (ctx->is_paused && ctx->queue.count <= QUEUE_LOW_WATERMARK) {
-            ctx->is_paused = false;
-            fprintf(stderr, "[BACKPRESSURE RELEASED] Queue dropped to %zu chunks (<= low watermark %d). Resuming disk ingestion.\n",
-                    ctx->queue.count, QUEUE_LOW_WATERMARK);
-            follower_catchup_all(ctx);
-        }
+        ctx->chunk_in_flight = true;
         return 1;
     }
 

@@ -18,6 +18,7 @@ void ws_client_init(WsClient* ws, const char* host, int port, const char* path) 
     ws->send_len = 0;
     ws->send_offset = 0;
     ws->awaiting_ack = false;
+    ws->last_reply_busy = false;
 }
 
 void ws_client_destroy(WsClient* ws, int epoll_fd) {
@@ -94,6 +95,7 @@ void ws_client_disconnect(WsClient* ws, int epoll_fd) {
     ws->send_len = 0;
     ws->send_offset = 0;
     ws->awaiting_ack = false;
+    ws->last_reply_busy = false;
 }
 
 void ws_client_handle_event(WsClient* ws, uint32_t events, int epoll_fd) {
@@ -217,6 +219,10 @@ void ws_client_handle_event(WsClient* ws, uint32_t events, int epoll_fd) {
                     ws->last_activity = time(NULL);
                 } 
                 else if (opcode == WS_OP_TEXT) {
+                    const char* payload = buf + pos + hdr; 
+                    if (pos + hdr + plen <= (size_t)n && plen == 4 && memcmp(payload, "BUSY", 4) == 0) ws->last_reply_busy = true;
+                    else ws->last_reply_busy = false;
+                    
                     ws->last_activity = time(NULL);
                     ws->awaiting_ack = false; // Server ACK received: safe to send next chunk
                 }
@@ -292,8 +298,9 @@ void ws_client_tick(WsClient* ws, int epoll_fd) {
         return;
     }
 
-    // CWEB 2.5s Heartbeat Ping
+    // CWEB 2s Heartbeat Ping
     // CWEB Keep-Alive & Stalled-ACK Watchdog
+    // send HEARTBEAT instead of ping to execute ws_ingest_handler on the server
     if (ws->state == WS_STATE_CONNECTED) {
         if (ws->send_len > 0 || ws->awaiting_ack) {
             if (now - ws->last_activity >= 10) {
@@ -302,14 +309,78 @@ void ws_client_tick(WsClient* ws, int epoll_fd) {
             return;
         }
         if (now - ws->last_activity >= 2) {
-            uint8_t ping_buf[16];
-            size_t ping_len = ws_encode_frame(WS_OP_PING, NULL, 0, ping_buf, sizeof(ping_buf));
-            ssize_t w = write(ws->sock_fd, ping_buf, ping_len);
-            if (w > 0) {
-                ws->last_activity = now;
-            } else if (w < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
-                ws_client_disconnect(ws, epoll_fd);
+            ws_client_send_chunk(ws, "HEARTBEAT", 9, epoll_fd);
+        }
+    }
+}
+
+void ws_client_send_flush_sync(WsClient* ws) {
+    // 1. Guard
+    if (!ws || ws->state != WS_STATE_CONNECTED || ws->sock_fd < 0) return;
+
+    // Step A — Finish any half-sent frame
+    if (ws->send_len > 0) {
+        while (ws->send_offset < ws->send_len) {
+            ssize_t n = write(ws->sock_fd, ws->send_buf + ws->send_offset, ws->send_len - ws->send_offset);
+            if (n > 0) {
+                ws->send_offset += (size_t)n;
+            } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                struct pollfd pfd = { .fd = ws->sock_fd, .events = POLLOUT, .revents = 0 };
+                if (poll(&pfd, 1, 500) <= 0) return;
+            } else {
+                return;
             }
+        }
+        ws->send_len = 0;
+        ws->send_offset = 0;
+        ws->awaiting_ack = true;
+    }
+
+    // Step B — Drain any pending "ACK" from the previous frame
+    if (ws->awaiting_ack) {
+        struct pollfd pfd = { .fd = ws->sock_fd, .events = POLLIN, .revents = 0 };
+        if (poll(&pfd, 1, 500) <= 0 || !(pfd.revents & POLLIN)) return;
+
+        char tmp[256];
+        if (read(ws->sock_fd, tmp, sizeof(tmp)) <= 0) return;
+        ws->awaiting_ack = false;
+    }
+
+    // Steps C & D — Send "FLUSH" and retry up to 5 times on "BUSY"
+    for (int attempt = 0; attempt < 5; attempt++) {
+        uint8_t flush_buf[32];
+        size_t flush_len = ws_encode_frame(WS_OP_TEXT, "FLUSH", 5, flush_buf, sizeof(flush_buf));
+        if (flush_len == 0) return;
+
+        size_t off = 0;
+        while (off < flush_len) {
+            ssize_t n = write(ws->sock_fd, flush_buf + off, flush_len - off);
+            if (n > 0) {
+                off += (size_t)n;
+            } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                struct pollfd pfd = { .fd = ws->sock_fd, .events = POLLOUT, .revents = 0 };
+                if (poll(&pfd, 1, 500) <= 0) return;
+            } else {
+                return;
+            }
+        }
+
+        struct pollfd pfd = { .fd = ws->sock_fd, .events = POLLIN, .revents = 0 };
+        if (poll(&pfd, 1, 1500) <= 0 || !(pfd.revents & POLLIN)) return;
+
+        char ack[64];
+        ssize_t r = read(ws->sock_fd, ack, sizeof(ack));
+        if (r <= 0) return;
+
+        bool is_busy = (r >= 6 &&
+                        ((uint8_t)ack[0] & 0x0F) == WS_OP_TEXT &&
+                        ((uint8_t)ack[1] & 0x7F) == 4 &&
+                        memcmp(ack + 2, "BUSY", 4) == 0);
+
+        if (!is_busy) return; // Server sent "ACK" and committed the batch
+
+        if (attempt < 4) {
+            poll(NULL, 0, 20);
         }
     }
 }

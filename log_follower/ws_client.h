@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <arpa/inet.h>
 #include <netinet/ip.h>
+#include <poll.h>
 #include "ws_frame.h"
 
 typedef enum {
@@ -44,6 +45,7 @@ typedef struct {
     size_t send_len;
     size_t send_offset;
     bool awaiting_ack;
+    bool last_reply_busy;
 } WsClient;
 
 // Lifecycle
@@ -59,5 +61,8 @@ void ws_client_tick(WsClient* ws, int epoll_fd); // Called every 500ms by reacto
 // Transmission
 ssize_t ws_client_send_chunk(WsClient* ws, const char* data, size_t len, int epoll_fd);
 int ws_client_flush_pending(WsClient* ws, int epoll_fd); // Returns 1 if finished, 0 if EAGAIN, -1 on error
+
+// Graceful shutdown on FLUSH
+void ws_client_send_flush_sync(WsClient* ws);
 
 #endif
