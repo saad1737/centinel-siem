@@ -32,6 +32,7 @@ Expected executables:
 ```bash
 cd "$(git rev-parse --show-toplevel)"
 cd cweb_engine
+
 sudo ./centinel-engine -p 8765 -b 16 -d "host=127.0.0.1 port=5432 dbname=centinel_test user=fossil" -c 5 -t -a
 # -a for ai enable
 # -t for debug mode
